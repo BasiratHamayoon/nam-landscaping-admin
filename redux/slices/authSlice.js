@@ -1,53 +1,74 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice } from "@reduxjs/toolkit"
 
 const initialState = {
-  user: {
-    id: 'adm-01',
-    name: 'Tariq Al-Mansoor',
-    email: 'admin@royalplantscape.ae',
-    role: 'Managing Director',
-    avatar: 'TM',
-    lastLogin: 'Today, 09:42 AM',
-  },
-  isAuthenticated: true,
-  rememberMe: true,
-  savedEmail: 'admin@royalplantscape.ae',
+  user: null,
+  isAuthenticated: false,
+  initialized: false,
   loading: false,
   error: null,
+  rememberMe: false,
+  savedEmail: "",
   resetEmailSent: false,
-};
+  resetEmail: "",
+  resetToken: "",
+  resetLink: "",
+  passwordResetSuccess: false,
+}
 
 const authSlice = createSlice({
-  name: 'auth',
+  name: "auth",
   initialState,
   reducers: {
     loginStart: (state) => {
-      state.loading = true;
-      state.error = null;
+      state.loading = true
+      state.error = null
     },
     loginSuccess: (state, action) => {
-      state.loading = false;
-      state.isAuthenticated = true;
-      state.user = action.payload.user;
-      state.rememberMe = action.payload.rememberMe;
-      state.savedEmail = action.payload.rememberMe ? action.payload.user.email : '';
+      const { user, rememberMe } = action.payload || {}
+      state.loading = false
+      state.isAuthenticated = true
+      state.initialized = true
+      state.user = user || null
+      state.error = null
+      state.rememberMe = Boolean(rememberMe)
+      if (rememberMe && user?.email) {
+        state.savedEmail = user.email
+      }
     },
     loginFailure: (state, action) => {
-      state.loading = false;
-      state.error = action.payload;
+      state.loading = false
+      state.isAuthenticated = false
+      state.error = action.payload || "Login failed"
     },
     logoutUser: (state) => {
-      state.isAuthenticated = false;
-      state.user = null;
+      state.user = null
+      state.isAuthenticated = false
+      state.initialized = true
+      state.loading = false
+      state.error = null
+      state.resetToken = ""
+      state.resetLink = ""
+      state.passwordResetSuccess = false
     },
     setRememberMe: (state, action) => {
-      state.rememberMe = action.payload;
+      state.rememberMe = Boolean(action.payload)
     },
     setResetEmailSent: (state, action) => {
-      state.resetEmailSent = action.payload;
+      const payload = action.payload || {}
+      state.resetEmailSent = Boolean(payload.sent)
+      state.resetEmail = payload.email || ""
+      state.resetToken = payload.resetToken || ""
+      state.resetLink = payload.resetLink || ""
+    },
+    setPasswordResetSuccess: (state, action) => {
+      state.passwordResetSuccess = Boolean(action.payload)
+    },
+    setAuthInitialized: (state, action) => {
+      state.initialized = action.payload !== undefined ? action.payload : true
+      state.loading = false
     },
   },
-});
+})
 
 export const {
   loginStart,
@@ -56,9 +77,11 @@ export const {
   logoutUser,
   setRememberMe,
   setResetEmailSent,
-} = authSlice.actions;
+  setPasswordResetSuccess,
+  setAuthInitialized,
+} = authSlice.actions
 
-export const selectAuth = (state) => state.auth;
-export const selectUser = (state) => state.auth?.user;
+export const selectAuth = (state) => state.auth
+export const selectUser = (state) => state.auth.user
 
-export default authSlice.reducer;
+export default authSlice.reducer

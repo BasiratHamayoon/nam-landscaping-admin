@@ -1,163 +1,192 @@
-'use client';
+"use client"
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useDispatch } from 'react-redux';
-import Link from 'next/link';
+import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
+import { useDispatch, useSelector } from "react-redux"
+import Link from "next/link"
 import {
+  Eye,
+  EyeOff,
   ShieldCheck,
+  CheckCircle2,
   Lock,
   Mail,
-  ArrowRight,
-  CheckCircle2,
+  Loader2,
   AlertCircle,
-  Leaf
-} from 'lucide-react';
-import { loginSuccess } from '@/redux/slices/authSlice';
+  Building2,
+} from "lucide-react"
+import { loginAdmin } from "@/redux/actions/authActions"
+import { setRememberMe, selectAuth } from "@/redux/slices/authSlice"
 
 export default function LoginPage() {
-  const router = useRouter();
-  const dispatch = useDispatch();
+  const router = useRouter()
+  const dispatch = useDispatch()
+  const { isAuthenticated, loading } = useSelector(selectAuth)
 
-  const [email, setEmail] = useState('admin@maplelandscaping.ae');
-  const [password, setPassword] = useState('admin123');
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [currentYear, setCurrentYear] = useState('2025');
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
+  const [rememberMeLocal, setRememberMeLocal] = useState(false)
+  const [formError, setFormError] = useState("")
 
   useEffect(() => {
-    setCurrentYear(new Date().getFullYear().toString());
-  }, []);
+    if (isAuthenticated) {
+      router.replace("/dashboard")
+    }
+  }, [isAuthenticated, router])
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    setIsLoading(true);
-    setErrorMessage('');
-
-    setTimeout(() => {
-      if (email === 'admin@maplelandscaping.ae' && password === 'admin123') {
-        dispatch(
-          loginSuccess({
-            id: 'admin-01',
-            name: 'Hamayoon Basirat',
-            email: 'admin@maplelandscaping.ae',
-            role: 'Super Administrator',
-            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80'
-          })
-        );
-        router.push('/dashboard');
-      } else {
-        setIsLoading(false);
-        setErrorMessage('Invalid administrator credentials. Please check your email and password.');
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("maple_admin_email")
+      if (saved) {
+        setEmail(saved)
+        setRememberMeLocal(true)
       }
-    }, 1000);
-  };
+    } catch {}
+  }, [])
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setFormError("")
+
+    if (!email || !password) {
+      setFormError("Please fill in both your email address and password.")
+      return
+    }
+
+    dispatch(setRememberMe(rememberMeLocal))
+    const result = await dispatch(
+      loginAdmin({
+        email,
+        password,
+        rememberMe: rememberMeLocal,
+      })
+    )
+
+    if (result.success) {
+      router.push("/dashboard")
+    } else {
+      setFormError(result.message || "Invalid executive credentials. Access denied.")
+    }
+  }
 
   return (
-    <div className="min-h-screen bg-[#07190e] flex flex-col justify-between p-6 sm:p-12 relative overflow-hidden font-sans">
-      <div className="absolute -top-40 -right-40 w-96 h-96 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-emerald-800/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 p-4 sm:p-6 lg:p-8">
+      <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-emerald-500/20 bg-slate-900/80 p-8 shadow-2xl backdrop-blur-xl">
+        <div className="absolute -right-20 -top-20 h-40 w-40 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-20 -left-20 h-40 w-40 rounded-full bg-teal-500/10 blur-3xl pointer-events-none" />
 
-      {/* Header Brand */}
-      <div className="relative z-10 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-            <Leaf className="w-5 h-5" />
+        <div className="mb-8 text-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 shadow-lg shadow-emerald-500/25">
+            <Building2 className="h-7 w-7 text-white" />
           </div>
-          <div>
-            <h1 className="font-serif text-lg font-medium text-white tracking-wide">
-              The Maple Landscaping
-            </h1>
-            <p className="text-[10px] uppercase tracking-widest text-emerald-400/80 font-semibold">
-              Enterprise Admin Portal
-            </p>
-          </div>
-        </div>
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs text-emerald-200/70">
-          <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>256-Bit Encrypted Security</span>
-        </div>
-      </div>
-
-      {/* Center Login Form */}
-      <div className="relative z-10 max-w-md w-full mx-auto my-12 space-y-8">
-        <div className="text-center space-y-2">
-          <h2 className="text-3xl font-serif font-medium text-white">
-            Welcome Back
-          </h2>
-          <p className="text-sm text-emerald-100/60">
-            Sign in to access corporate orders, contract approvals, and system controls.
+          <h1 className="font-serif text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            The Maple Landscaping
+          </h1>
+          <p className="mt-1.5 text-xs font-semibold uppercase tracking-widest text-emerald-400">
+            Executive Portal Login
           </p>
         </div>
 
-        <form onSubmit={handleLogin} className="bg-white/5 backdrop-blur-xl border border-white/10 p-8 rounded-2xl shadow-2xl space-y-6">
-          {errorMessage && (
-            <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 flex items-start gap-3 text-red-200 text-xs">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
+        {formError && (
+          <div className="mb-6 flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-sm text-rose-300">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <span>{formError}</span>
+          </div>
+        )}
 
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <label className="text-xs font-semibold uppercase tracking-wider text-emerald-200/80">
-                Admin Email
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-200/40" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@maplelandscaping.ae"
-                  className="w-full pl-10 pr-4 py-3 rounded-xl bg-white/10 border border-white/15 focus:outline-none focus:border-emerald-400 text-sm text-white placeholder-white/30"
-                />
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+              Work Email
+            </label>
+            <div className="relative">
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
+                <Mail className="h-4 w-4" />
               </div>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@maplelandscaping.ae"
+                required
+                className="w-full rounded-xl border border-slate-700 bg-slate-800/80 py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
             </div>
+          </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-semibold uppercase tracking-wider text-emerald-200/80">
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                 Password
               </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-200/40" />
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-3 rounded-xl bg-white/10 border border-white/15 focus:outline-none focus:border-emerald-400 text-sm text-white placeholder-white/30"
-                />
-              </div>
+              <Link
+                href="/login/forgot-password"
+                className="text-xs font-medium text-emerald-400 transition hover:text-emerald-300 hover:underline"
+              >
+                Forgot Password?
+              </Link>
             </div>
+            <div className="relative">
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
+                <Lock className="h-4 w-4" />
+              </div>
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••••••"
+                required
+                className="w-full rounded-xl border border-slate-700 bg-slate-800/80 py-2.5 pl-10 pr-10 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-slate-200"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center pt-1">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={rememberMeLocal}
+                onChange={(e) => setRememberMeLocal(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-700 bg-slate-800 text-emerald-600 focus:ring-emerald-500/20"
+              />
+              <span className="text-xs text-slate-300 select-none">Remember this device for 30 days</span>
+            </label>
           </div>
 
           <button
             type="submit"
-            disabled={isLoading}
-            className="w-full py-3.5 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#07190e] font-semibold text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 disabled:opacity-50"
+            disabled={loading}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-600/30 transition hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50"
           >
-            {isLoading ? (
-              <span className="animate-pulse">Authenticating...</span>
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Authenticating...</span>
+              </>
             ) : (
               <>
-                Sign In to Admin Portal
-                <ArrowRight className="w-4 h-4" />
+                <ShieldCheck className="h-4 w-4" />
+                <span>Sign In to Dashboard</span>
               </>
             )}
           </button>
         </form>
-      </div>
 
-      {/* Footer */}
-      <div className="relative z-10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-emerald-200/50 pt-6 border-t border-white/10">
-        <span>&copy; {currentYear} The Maple Landscaping LLC, Dubai UAE</span>
-        <span className="flex items-center gap-1.5 text-emerald-400/80">
-          <CheckCircle2 size={14} /> Systems 100% Operational
-        </span>
+        <div className="mt-8 border-t border-slate-800/80 pt-4 text-center">
+          <p className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+            256-Bit SSL Encrypted Enterprise Workspace
+          </p>
+        </div>
       </div>
     </div>
-  );
+  )
 }

@@ -1,47 +1,121 @@
+import { apiFetch } from "@/lib/api"
 import {
   loginStart,
   loginSuccess,
   loginFailure,
   logoutUser,
   setResetEmailSent,
-} from '../slices/authSlice';
+  setPasswordResetSuccess,
+  setAuthInitialized,
+} from "../slices/authSlice"
 
-export const loginAdmin = ({ email, password, rememberMe }) => async (dispatch) => {
-  dispatch(loginStart());
-  await new Promise((resolve) => setTimeout(resolve, 900));
+export const loginAdmin =
+  ({ email, password, rememberMe = false }) =>
+  async (dispatch) => {
+    dispatch(loginStart())
+    try {
+      const data = await apiFetch("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password, rememberMe }),
+      })
 
-  if (!email || !password) {
-    dispatch(loginFailure('Please enter both email and password.'));
-    return false;
-  }
+      const user = {
+        _id: data?._id || data?.id,
+        id: data?.id || data?._id,
+        name: data?.name || "Administrator",
+        email: data?.email || email,
+        role: data?.role || "Super Administrator",
+        avatar: data?.avatar || "",
+        avatarUrl: data?.avatarUrl || data?.avatar || "",
+      }
 
-  const userPayload = {
-    id: 'adm-01',
-    name: 'Tariq Al-Mansoor',
-    email,
-    role: 'Managing Director',
-    avatar: email.substring(0, 2).toUpperCase(),
-    lastLogin: 'Just now',
-  };
+      dispatch(loginSuccess({ user, rememberMe }))
 
-  if (typeof window !== 'undefined') {
-    if (rememberMe) {
-      localStorage.setItem('royal_admin_remember_email', email);
-    } else {
-      localStorage.removeItem('royal_admin_remember_email');
+      if (rememberMe) {
+        try {
+          localStorage.setItem("maple_admin_email", email)
+        } catch {}
+      } else {
+        try {
+          localStorage.removeItem("maple_admin_email")
+        } catch {}
+      }
+
+      return { success: true, message: "Logged in successfully" }
+    } catch (err) {
+      const msg = err.message || "Invalid email or password"
+      dispatch(loginFailure(msg))
+      return { success: false, message: msg }
     }
   }
 
-  dispatch(loginSuccess({ user: userPayload, rememberMe }));
-  return true;
-};
+export const fetchCurrentUser = () => async (dispatch) => {
+  try {
+    const data = await apiFetch("/auth/me", { method: "GET" })
+    if (data) {
+      const user = {
+        _id: data._id || data.id,
+        id: data.id || data._id,
+        name: data.name || "Administrator",
+        email: data.email,
+        role: data.role || "Super Administrator",
+        avatar: data.avatar || "",
+        avatarUrl: data.avatarUrl || data.avatar || "",
+      }
+      dispatch(loginSuccess({ user, rememberMe: false }))
+    } else {
+      dispatch(setAuthInitialized(true))
+    }
+  } catch {
+    dispatch(logoutUser())
+  } finally {
+    dispatch(setAuthInitialized(true))
+  }
+}
 
-export const logoutAdmin = () => (dispatch) => {
-  dispatch(logoutUser());
-};
+export const logoutAdmin = () => async (dispatch) => {
+  try {
+    await apiFetch("/auth/logout", { method: "POST" })
+  } catch {
+    // Ignore network error on logout
+  } finally {
+    dispatch(logoutUser())
+  }
+}
 
 export const sendResetLink = (email) => async (dispatch) => {
-  await new Promise((resolve) => setTimeout(resolve, 800));
-  dispatch(setResetEmailSent(true));
-  return true;
-};
+  try {
+    const data = await apiFetch("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    })
+
+    dispatch(
+      setResetEmailSent({
+        sent: true,
+        email,
+        resetToken: data?.resetToken || "",
+        resetLink: data?.resetUrl || "",
+      })
+    )
+    return { success: true, message: "Reset link dispatched" }
+  } catch (err) {
+    return { success: false, message: err.message || "Failed to process request" }
+  }
+}
+
+export const resetPassword =
+  ({ token, password, confirmPassword }) =>
+  async (dispatch) => {
+    try {
+      await apiFetch(`/auth/reset-password/${token}`, {
+        method: "PUT",
+        body: JSON.stringify({ token, password, confirmPassword }),
+      })
+
+      dispatch(setPasswordResetSuccess(true))
+      return { success: true, message: "Password updated successfully" }
+    } catch (err) {
+      return { success: false, message: err.message || "Reset failed" }
+    }
+  }

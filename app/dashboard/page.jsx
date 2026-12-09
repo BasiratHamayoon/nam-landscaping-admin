@@ -1,23 +1,21 @@
-'use client';
+"use client"
 
-import { useState } from 'react';
-import Link from 'next/link';
-import { useDispatch, useSelector } from 'react-redux';
-import { motion } from 'framer-motion';
+import { useState } from "react"
+import Link from "next/link"
+import { useDispatch, useSelector } from "react-redux"
 import {
   TrendingUp,
+  Briefcase,
   ShoppingBag,
-  Wrench,
-  Users,
+  Sparkles,
   ArrowUpRight,
-  Plus,
+  Filter,
   CheckCircle2,
   Clock,
-  AlertCircle,
-  MapPin,
   Phone,
-  Sparkles,
-} from 'lucide-react';
+  Calendar,
+  Layers,
+} from "lucide-react"
 import {
   AreaChart,
   Area,
@@ -26,15 +24,12 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-} from 'recharts';
-import {
-  selectDashboard,
-  setTimeframe,
-  markInquiryRead,
-} from '@/redux/slices/dashboardSlice';
+} from "recharts"
+import { selectDashboard } from "@/redux/slices/dashboardSlice"
+import { fetchDashboard, markInquiryRead } from "@/redux/actions/dashboardActions"
 
-export default function ExecutiveDashboardPage() {
-  const dispatch = useDispatch();
+export default function DashboardPage() {
+  const dispatch = useDispatch()
   const {
     timeframe,
     metricsByTimeframe,
@@ -42,318 +37,233 @@ export default function ExecutiveDashboardPage() {
     serviceBreakdown,
     recentOrders,
     recentInquiries,
-  } = useSelector(selectDashboard);
+    loading,
+  } = useSelector(selectDashboard)
 
-  const [statusFilter, setStatusFilter] = useState('All');
-  const currentMetrics = metricsByTimeframe[timeframe];
+  const [localFilter, setLocalFilter] = useState("All")
+
+  const handleTimeframeChange = (tf) => {
+    dispatch(fetchDashboard(tf))
+  }
+
+  const currentMetrics = metricsByTimeframe?.[timeframe] || {
+    revenue: "AED 0",
+    revenueChange: "+0%",
+    activeProjects: "0 Projects",
+    projectsChange: "+0",
+    storeOrders: "0 Orders",
+    ordersChange: "+0",
+    consultations: "0 Leads",
+    consultationsChange: "+0",
+  }
 
   const filteredOrders =
-    statusFilter === 'All'
+    localFilter === "All"
       ? recentOrders
-      : recentOrders.filter((o) => o.status === statusFilter);
-
-  const kpiCards = [
-    {
-      title: 'Gross Landscaping Revenue',
-      value: currentMetrics.revenue,
-      change: currentMetrics.revenueChange,
-      sub: 'vs previous period',
-      icon: TrendingUp,
-      accent: 'from-emerald-600 to-teal-700',
-      darkCard: true,
-    },
-    {
-      title: 'Active Villa & Commercial Sites',
-      value: currentMetrics.activeProjects,
-      change: currentMetrics.projectsChange,
-      sub: 'Across 18 Dubai communities',
-      icon: Wrench,
-    },
-    {
-      title: 'Plant Nursery & Store Sales',
-      value: currentMetrics.storeOrders,
-      change: currentMetrics.ordersChange,
-      sub: 'Direct e-commerce orders',
-      icon: ShoppingBag,
-    },
-    {
-      title: 'Site Consultation Leads',
-      value: currentMetrics.consultations,
-      change: currentMetrics.consultationsChange,
-      sub: 'High-intent villa inquiries',
-      icon: Users,
-    },
-  ];
+      : recentOrders.filter((ord) => ord.status === localFilter)
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="space-y-6">
+      {/* Top Banner / Timeframe Controls */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-emerald-700 mb-1">
-            <Sparkles size={13} /> The Maple Executive Command Center
-          </span>
-          <h1
-            className="text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-900 tracking-tight"
-            style={{ fontFamily: 'var(--font-playfair)' }}
-          >
-            Dubai Operations Overview
+          <h1 className="font-serif text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            Executive Operations
           </h1>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Real-time financial telemetry & active landscape contracts
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="bg-white p-1 rounded-xl border border-slate-200/90 flex items-center text-xs font-semibold shadow-sm">
-            {[
-              { key: 'week', label: '7 Days' },
-              { key: 'month', label: '30 Days' },
-              { key: 'year', label: 'Year to Date' },
-            ].map((t) => (
-              <button
-                key={t.key}
-                onClick={() => dispatch(setTimeframe(t.key))}
-                className={`px-3.5 py-1.5 rounded-lg transition-all ${
-                  timeframe === t.key
-                    ? 'bg-[#07190e] text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <Link
-            href="/dashboard/products/new"
-            className="px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 shadow-sm flex items-center gap-1.5 transition-all hover:border-emerald-300"
-          >
-            <Plus size={15} /> Add Plant / Product
-          </Link>
-
-          <Link
-            href="/dashboard/services/new"
-            className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold shadow-md shadow-emerald-950/20 flex items-center gap-1.5 transition-all hover:scale-[1.02]"
-          >
-            <Plus size={15} /> New Service Offering
-          </Link>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        {kpiCards.map((card, idx) => {
-          const Icon = card.icon;
-          return (
-            <motion.div
-              key={card.title}
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: idx * 0.08, duration: 0.4 }}
-              className={`rounded-2xl p-6 border transition-all ${
-                card.darkCard
-                  ? 'bg-gradient-to-br from-[#07190e] via-[#0d2d1a] to-[#07190e] text-white border-emerald-900 shadow-xl relative overflow-hidden'
-                  : 'bg-white text-slate-900 border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] hover:shadow-md'
+        <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 p-1">
+          {["week", "month", "year"].map((tf) => (
+            <button
+              key={tf}
+              onClick={() => handleTimeframeChange(tf)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition ${
+                timeframe === tf
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "text-slate-400 hover:text-white"
               }`}
             >
-              {card.darkCard && (
-                <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-400/10 rounded-full blur-2xl pointer-events-none" />
-              )}
-
-              <div className="flex items-center justify-between mb-4 relative z-10">
-                <span
-                  className={`text-[11px] font-bold uppercase tracking-wider ${
-                    card.darkCard ? 'text-emerald-300/80' : 'text-slate-400'
-                  }`}
-                >
-                  {card.title}
-                </span>
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                    card.darkCard
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-                      : 'bg-emerald-50 text-emerald-700'
-                  }`}
-                >
-                  <Icon size={19} />
-                </div>
-              </div>
-
-              <p
-                className="text-2xl sm:text-3xl font-bold tracking-tight relative z-10"
-                style={{ fontFamily: 'var(--font-playfair)' }}
-              >
-                {card.value}
-              </p>
-
-              <div className="flex items-center justify-between mt-4 pt-3 border-t border-current/10 text-xs relative z-10">
-                <span
-                  className={`inline-flex items-center gap-1 font-bold ${
-                    card.darkCard ? 'text-emerald-300' : 'text-emerald-600'
-                  }`}
-                >
-                  <ArrowUpRight size={14} /> {card.change}
-                </span>
-                <span className={card.darkCard ? 'text-emerald-100/60' : 'text-slate-400'}>
-                  {card.sub}
-                </span>
-              </div>
-            </motion.div>
-          );
-        })}
+              {tf}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-          className="xl:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)]"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
-            <div>
-              <h2
-                className="text-lg font-bold text-slate-900"
-                style={{ fontFamily: 'var(--font-playfair)' }}
-              >
-                Revenue Trajectory vs Target (AED)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Monthly landscaping design-build contracts + online nursery retail
-              </p>
+      {/* KPI Cards Grid */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 shadow-sm">
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-semibold uppercase tracking-wider">Gross Revenue</span>
+            <div className="rounded-xl bg-emerald-500/10 p-2 text-emerald-400">
+              <TrendingUp className="h-4 w-4" />
             </div>
-            <div className="flex items-center gap-4 text-xs font-semibold">
-              <span className="flex items-center gap-1.5 text-emerald-700">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" /> Actual Revenue
-              </span>
-              <span className="flex items-center gap-1.5 text-slate-400">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-300" /> Target Projections
-              </span>
+          </div>
+          <div className="mt-3">
+            <p className="text-2xl font-bold text-white font-serif">{currentMetrics.revenue}</p>
+            <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
+              <ArrowUpRight className="h-3 w-3" /> {currentMetrics.revenueChange} vs prev
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 shadow-sm">
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-semibold uppercase tracking-wider">Active Contracts</span>
+            <div className="rounded-xl bg-teal-500/10 p-2 text-teal-400">
+              <Briefcase className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3">
+            <p className="text-2xl font-bold text-white">{currentMetrics.activeProjects}</p>
+            <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-teal-400">
+              {currentMetrics.projectsChange}
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 shadow-sm">
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-semibold uppercase tracking-wider">Store Purchases</span>
+            <div className="rounded-xl bg-blue-500/10 p-2 text-blue-400">
+              <ShoppingBag className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3">
+            <p className="text-2xl font-bold text-white">{currentMetrics.storeOrders}</p>
+            <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-blue-400">
+              {currentMetrics.ordersChange}
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 shadow-sm">
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-semibold uppercase tracking-wider">Consultations</span>
+            <div className="rounded-xl bg-amber-500/10 p-2 text-amber-400">
+              <Sparkles className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3">
+            <p className="text-2xl font-bold text-white">{currentMetrics.consultations}</p>
+            <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-400">
+              {currentMetrics.consultationsChange}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Charts & Breakdown Section */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Main Revenue Chart */}
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 lg:col-span-2">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wider text-white">
+                Revenue Trajectory & Targets
+              </h2>
+              <p className="text-xs text-slate-400">Monthly gross output against 118% target projection</p>
             </div>
           </div>
 
-          <div className="h-72 w-full">
+          <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={revenueChart}>
+              <AreaChart data={revenueChart} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <defs>
-                  <linearGradient id="emeraldGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#059669" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#059669" stopOpacity={0} />
+                  <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis
-                  dataKey="month"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 12, fill: '#64748b' }}
-                />
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis dataKey="month" stroke="#64748b" fontSize={11} tickLine={false} />
                 <YAxis
-                  axisLine={false}
+                  stroke="#64748b"
+                  fontSize={11}
                   tickLine={false}
-                  tick={{ fontSize: 12, fill: '#64748b' }}
+                  tickFormatter={(val) => `AED ${(val / 1000).toFixed(0)}k`}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#07190e',
-                    color: '#fff',
-                    borderRadius: '14px',
-                    border: '1px solid rgba(16,185,129,0.2)',
-                    fontSize: '12px',
-                    boxShadow: '0 10px 25px -5px rgba(0,0,0,0.3)',
+                    backgroundColor: "#090d16",
+                    borderColor: "#334155",
+                    borderRadius: "12px",
+                    fontSize: "12px",
+                    color: "#f8fafc",
                   }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="target"
-                  stroke="#cbd5e1"
-                  strokeWidth={2}
-                  strokeDasharray="4 4"
-                  fill="none"
+                  formatter={(value) => [`AED ${Number(value).toLocaleString()}`, "Amount"]}
                 />
                 <Area
                   type="monotone"
                   dataKey="revenue"
-                  stroke="#059669"
-                  strokeWidth={3}
+                  stroke="#10b981"
+                  strokeWidth={2.5}
                   fillOpacity={1}
-                  fill="url(#emeraldGrad)"
+                  fill="url(#revenueGrad)"
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.35 }}
-          className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col justify-between"
-        >
-          <div>
-            <h2
-              className="text-lg font-bold text-slate-900 mb-1"
-              style={{ fontFamily: 'var(--font-playfair)' }}
-            >
-              Revenue by Division
-            </h2>
-            <p className="text-xs text-slate-500 mb-6">
-              Core revenue contribution across The Maple service departments
-            </p>
+        {/* Division Share Breakdown */}
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-white mb-1">
+            Revenue by Division
+          </h2>
+          <p className="text-xs text-slate-400 mb-4">Top commercial & residential sectors</p>
 
-            <div className="space-y-4">
-              {serviceBreakdown.map((item) => (
-                <div key={item.name} className="space-y-1.5">
+          <div className="space-y-4">
+            {serviceBreakdown && serviceBreakdown.length > 0 ? (
+              serviceBreakdown.map((item, idx) => (
+                <div key={idx} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-800">{item.name}</span>
-                    <span className="font-bold text-slate-900">
-                      {item.amount}{' '}
-                      <span className="text-emerald-600 font-semibold">({item.share}%)</span>
+                    <span className="font-medium text-slate-200 truncate max-w-[180px]">
+                      {item.name}
                     </span>
+                    <span className="text-slate-400">{item.share}</span>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${item.share}%` }}
-                      transition={{ duration: 0.8 }}
-                      className="h-full rounded-full"
-                      style={{ backgroundColor: item.color }}
+                  <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: item.share,
+                        backgroundColor: item.color || "#10b981",
+                      }}
                     />
                   </div>
                 </div>
-              ))}
-            </div>
+              ))
+            ) : (
+              <p className="text-xs text-slate-500 py-6 text-center">No division data recorded</p>
+            )}
           </div>
-
-          <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-slate-500">Primary High-Value Hub:</span>
-            <span className="font-bold text-emerald-700 flex items-center gap-1">
-              <MapPin size={13} /> Palm Jumeirah &amp; Dubai Hills
-            </span>
-          </div>
-        </motion.div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
-          <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Orders Table & VIP Consultation Feed */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Recent Orders / Contracts (2 cols) */}
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5 lg:col-span-2">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
             <div>
-              <h2
-                className="text-lg font-bold text-slate-900"
-                style={{ fontFamily: 'var(--font-playfair)' }}
-              >
-                Recent Villa Projects &amp; Retail Orders
+              <h2 className="text-sm font-bold uppercase tracking-wider text-white">
+                Recent Contracts & Orders
               </h2>
-              <p className="text-xs text-slate-500">
-                Track ongoing execution status, invoices, and milestones
-              </p>
+              <p className="text-xs text-slate-400">Live execution & procurement stream</p>
             </div>
 
-            <div className="flex items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl text-xs font-semibold">
-              {['All', 'In Progress', 'Completed', 'Pending'].map((st) => (
+            <div className="flex items-center gap-1.5">
+              {["All", "In Progress", "Completed", "Pending"].map((st) => (
                 <button
                   key={st}
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${
-                    statusFilter === st
-                      ? 'bg-white text-slate-900 shadow-sm font-bold'
-                      : 'text-slate-500 hover:text-slate-800'
+                  onClick={() => setLocalFilter(st)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    localFilter === st
+                      ? "bg-slate-800 text-emerald-400 border border-slate-700"
+                      : "text-slate-400 hover:text-white"
                   }`}
                 >
                   {st}
@@ -363,128 +273,101 @@ export default function ExecutiveDashboardPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left text-xs">
               <thead>
-                <tr className="bg-slate-50/70 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                  <th className="p-4 pl-6">Ref ID</th>
-                  <th className="p-4">Client &amp; Community</th>
-                  <th className="p-4">Scope of Work</th>
-                  <th className="p-4">Contract Value</th>
-                  <th className="p-4 pr-6">Status</th>
+                <tr className="border-b border-slate-800 text-slate-400 font-semibold uppercase tracking-wider">
+                  <th className="pb-3 pl-2">Contract ID</th>
+                  <th className="pb-3">Client</th>
+                  <th className="pb-3">Service</th>
+                  <th className="pb-3">Amount</th>
+                  <th className="pb-3">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredOrders.map((order) => (
-                  <tr
-                    key={order.id}
-                    className="hover:bg-emerald-50/40 transition-colors group"
-                  >
-                    <td className="p-4 pl-6 font-mono font-bold text-emerald-700">
-                      <Link href={`/dashboard/orders/${order.id}`} className="hover:underline">
-                        #{order.id}
-                      </Link>
-                    </td>
-                    <td className="p-4">
-                      <p className="font-bold text-slate-900">{order.client}</p>
-                      <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                        <MapPin size={11} className="text-emerald-600" /> {order.area}
-                      </p>
-                    </td>
-                    <td className="p-4 text-slate-600 max-w-xs truncate">{order.service}</td>
-                    <td className="p-4 font-bold text-slate-900">{order.amount}</td>
-                    <td className="p-4 pr-6">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                          order.status === 'Completed'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : order.status === 'In Progress'
-                            ? 'bg-blue-100 text-blue-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {order.status === 'Completed' && <CheckCircle2 size={12} />}
-                        {order.status === 'In Progress' && <Clock size={12} />}
-                        {order.status === 'Pending' && <AlertCircle size={12} />}
-                        {order.status}
-                      </span>
+              <tbody className="divide-y divide-slate-800/60">
+                {filteredOrders && filteredOrders.length > 0 ? (
+                  filteredOrders.map((ord) => (
+                    <tr key={ord.id} className="hover:bg-slate-900/60 transition group">
+                      <td className="py-3 pl-2 font-mono text-emerald-400">
+                        <Link href={ord.href} className="hover:underline">
+                          {ord.id}
+                        </Link>
+                      </td>
+                      <td className="py-3 font-semibold text-slate-200">{ord.client}</td>
+                      <td className="py-3 text-slate-400">{ord.service}</td>
+                      <td className="py-3 font-medium text-white">{ord.amount}</td>
+                      <td className="py-3">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                            ord.status === "Completed"
+                              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                              : ord.status === "In Progress"
+                              ? "bg-blue-500/10 text-blue-400 border border-blue-500/20"
+                              : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                          }`}
+                        >
+                          {ord.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-slate-500">
+                      No contracts matching filter
                     </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h2
-                  className="text-lg font-bold text-slate-900"
-                  style={{ fontFamily: 'var(--font-playfair)' }}
-                >
-                  VIP Consultation Feed
-                </h2>
-                <p className="text-xs text-slate-500">Direct villa site visit requests</p>
-              </div>
-              <Link
-                href="/dashboard/inquiries"
-                className="text-xs font-bold text-emerald-700 hover:underline"
-              >
-                View All
-              </Link>
+        {/* VIP Inquiries Stream */}
+        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wider text-white">
+                VIP Consultations
+              </h2>
+              <p className="text-xs text-slate-400">Prospective residential inquiries</p>
             </div>
-
-            <div className="space-y-3.5">
-              {recentInquiries.map((lead) => (
-                <div
-                  key={lead.id}
-                  onClick={() => dispatch(markInquiryRead(lead.id))}
-                  className={`p-4 rounded-2xl border transition-all cursor-pointer ${
-                    lead.unread
-                      ? 'bg-emerald-50/60 border-emerald-300/80 shadow-sm'
-                      : 'bg-slate-50/70 border-slate-100'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2 mb-1.5">
-                    <div>
-                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                        {lead.name}
-                        {lead.unread && (
-                          <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
-                        )}
-                      </span>
-                      <span className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
-                        <MapPin size={11} /> {lead.area}
-                      </span>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-800 shadow-sm">
-                      {lead.budget}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-slate-600 mb-2.5">{lead.service}</p>
-
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-200/60">
-                    <span className="flex items-center gap-1 text-slate-600 font-medium">
-                      <Phone size={11} className="text-emerald-600" /> {lead.phone}
-                    </span>
-                    <span>{lead.time}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <Link
+              href="/dashboard/inquiries"
+              className="text-xs font-medium text-emerald-400 hover:underline"
+            >
+              View All
+            </Link>
           </div>
 
-          <Link
-            href="/dashboard/inquiries"
-            className="mt-5 w-full py-3 rounded-xl bg-[#07190e] hover:bg-emerald-950 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-md"
-          >
-            <span>Open Lead Management Center</span>
-            <ArrowUpRight size={14} />
-          </Link>
+          <div className="space-y-3">
+            {recentInquiries && recentInquiries.length > 0 ? (
+              recentInquiries.map((inq) => (
+                <div
+                  key={inq.id}
+                  onClick={() => dispatch(markInquiryRead(inq.id))}
+                  className={`p-3.5 rounded-xl border transition cursor-pointer ${
+                    inq.unread
+                      ? "border-emerald-500/30 bg-emerald-950/20 hover:border-emerald-500/50"
+                      : "border-slate-800 bg-slate-900/50 hover:border-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-xs text-slate-200">{inq.name}</span>
+                    <span className="text-[10px] text-slate-400">{inq.time}</span>
+                  </div>
+                  <p className="text-xs text-emerald-400 font-medium mt-1">{inq.service}</p>
+                  <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
+                    <span>{inq.area}</span>
+                    <span className="font-semibold text-slate-300">{inq.budget}</span>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-xs text-slate-500 py-6 text-center">No consultations registered</p>
+            )}
+          </div>
         </div>
       </div>
     </div>
-  );
+  )
 }
