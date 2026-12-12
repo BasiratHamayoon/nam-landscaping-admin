@@ -1,32 +1,32 @@
-import { Outfit, Fraunces } from "next/font/google"
-import "./globals.css"
-import Providers from "@/components/Providers"
+// app/layout.jsx
+import "./globals.css";
+import Providers from "@/components/Providers";
+import { Outfit, Fraunces } from "next/font/google";
 
-// Variable sans-serif font (automatically supports weights 100 to 900)
 const outfit = Outfit({
   subsets: ["latin"],
-  variable: "--font-jakarta",
   display: "swap",
-})
+  variable: "--font-sans",
+});
 
-// Variable luxury serif font (automatically supports weights 100 to 900)
 const fraunces = Fraunces({
   subsets: ["latin"],
-  variable: "--font-playfair",
   display: "swap",
-})
+  variable: "--font-serif",
+});
 
 export const metadata = {
   title: "The Maple Landscaping LLC | Executive Administration",
-  description: "Enterprise Operations Management System for The Maple Landscaping UAE",
-}
+  description: "Bespoke Landscaping & Specimen Nursery Management Portal",
+};
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${outfit.variable} ${fraunces.variable} antialiased`}>
-      <body className="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased selection:bg-emerald-500 selection:text-white">
+    // 'dark' class here ensures Tailwind dark: classes activate everywhere
+    <html lang="en" className={`dark ${outfit.variable} ${fraunces.variable}`} suppressHydrationWarning>
+      <body className="bg-slate-950 text-slate-100 antialiased font-sans" suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>
-  )
+  );
 }

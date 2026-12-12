@@ -1,61 +1,73 @@
-"use client"
+// components/layout/AdminHeader.jsx
+"use client";
 
-import { useState } from "react"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { useDispatch, useSelector } from "react-redux"
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useDispatch, useSelector } from "react-redux";
 import {
   Bell,
-  Search,
   CheckCheck,
-  User,
   Settings,
   LogOut,
+  Menu,
   ExternalLink,
-} from "lucide-react"
-import { logoutAdmin } from "@/redux/actions/authActions"
-import { selectUser } from "@/redux/slices/authSlice"
-import { selectDashboard } from "@/redux/slices/dashboardSlice"
-import { markAllNotificationsRead } from "@/redux/actions/dashboardActions"
+} from "lucide-react";
+import { logoutAdmin } from "@/redux/actions/authActions";
+import { selectUser } from "@/redux/slices/authSlice";
+import { selectDashboard } from "@/redux/slices/dashboardSlice";
+import { markAllNotificationsRead } from "@/redux/actions/dashboardActions";
 
-export default function AdminHeader() {
-  const router = useRouter()
-  const dispatch = useDispatch()
-  const user = useSelector(selectUser)
-  const { notifications, unreadCount } = useSelector(selectDashboard)
+export default function AdminHeader({ onOpenSidebar }) {
+  const router = useRouter();
+  const dispatch = useDispatch();
+  const user = useSelector(selectUser);
+  const { notifications, unreadCount } = useSelector(selectDashboard);
 
-  const [showNotifications, setShowNotifications] = useState(false)
-  const [showProfileMenu, setShowProfileMenu] = useState(false)
-  const [searchTerm, setSearchTerm] = useState("")
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
 
   const handleLogout = async () => {
-    await dispatch(logoutAdmin())
-    router.replace("/login")
-  }
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault()
-    if (searchTerm.trim()) {
-      router.push(`/dashboard/orders?q=${encodeURIComponent(searchTerm.trim())}`)
-    }
-  }
+    await dispatch(logoutAdmin());
+    router.replace("/login");
+  };
 
   return (
-    <header className="sticky top-0 z-40 flex h-20 items-center justify-between border-b border-slate-800 bg-slate-950/80 px-4 sm:px-6 lg:px-8 backdrop-blur-md">
-      <form onSubmit={handleSearchSubmit} className="relative w-full max-w-md hidden sm:block">
-        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-          <Search className="h-4 w-4" />
-        </div>
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search contracts, leads, client names..."
-          className="w-full rounded-xl border border-slate-800 bg-slate-900/90 py-2 pl-10 pr-4 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/20"
-        />
-      </form>
-
+    <header className="sticky top-0 z-40 flex h-20 items-center justify-between border-b border-slate-800 bg-slate-950/90 px-4 sm:px-6 lg:px-8 backdrop-blur-md">
+      {/* Left: Burger Button on mobile & Executive Title */}
       <div className="flex items-center gap-3">
+        {/* Burger Button - visible on mobile/tablet (< lg) */}
+        <button
+          type="button"
+          onClick={onOpenSidebar}
+          className="flex lg:hidden items-center justify-center p-2 rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 transition"
+          aria-label="Open Navigation Menu"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+
+        <div className="flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse hidden sm:inline-block" />
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono hidden sm:inline-block">
+            The Maple Landscaping LLC
+          </span>
+        </div>
+      </div>
+
+      {/* Right: Live Site Link, Notifications, Profile Dropdown */}
+      <div className="flex items-center gap-3">
+        {/* Live Site Quick Link */}
+        <a
+          href="http://localhost:3000"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-800 bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition"
+        >
+          <ExternalLink className="h-3.5 w-3.5 text-emerald-400" />
+          <span>Live Site</span>
+        </a>
+
+        {/* Notifications */}
         <div className="relative">
           <button
             onClick={() => setShowNotifications(!showNotifications)}
@@ -88,7 +100,9 @@ export default function AdminHeader() {
                   notifications.map((n, i) => (
                     <div key={n._id || i} className="py-2.5 px-1 hover:bg-slate-800/40 rounded-lg transition">
                       <p className="text-xs font-semibold text-slate-200">{n.title}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">{n.desc || n.message}</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">
+                        {n.desc || n.message}
+                      </p>
                     </div>
                   ))
                 ) : (
@@ -101,6 +115,7 @@ export default function AdminHeader() {
           )}
         </div>
 
+        {/* Profile Avatar / Menu */}
         <div className="relative">
           <button
             onClick={() => setShowProfileMenu(!showProfileMenu)}
@@ -138,5 +153,5 @@ export default function AdminHeader() {
         </div>
       </div>
     </header>
-  )
+  );
 }

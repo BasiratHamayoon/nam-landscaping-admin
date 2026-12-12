@@ -1,29 +1,33 @@
-"use client"
+// app/dashboard/layout.jsx
+"use client";
 
-import { useEffect } from "react"
-import { useRouter } from "next/navigation"
-import { useSelector, useDispatch } from "react-redux"
-import AdminSidebar from "@/components/layout/AdminSidebar"
-import AdminHeader from "@/components/layout/AdminHeader"
-import { selectAuth } from "@/redux/slices/authSlice"
-import { fetchDashboard } from "@/redux/actions/dashboardActions"
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useSelector, useDispatch } from "react-redux";
+import AdminSidebar from "@/components/layout/AdminSidebar";
+import AdminHeader from "@/components/layout/AdminHeader";
+import { selectAuth } from "@/redux/slices/authSlice";
+import { fetchDashboard } from "@/redux/actions/dashboardActions";
 
 export default function DashboardLayout({ children }) {
-  const router = useRouter()
-  const dispatch = useDispatch()
-  const { isAuthenticated, initialized } = useSelector(selectAuth)
+  const router = useRouter();
+  const dispatch = useDispatch();
+  const { isAuthenticated, initialized } = useSelector(selectAuth);
+
+  // Mobile sidebar drawer state
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (initialized && !isAuthenticated) {
-      router.replace("/login")
+      router.replace("/login");
     }
-  }, [initialized, isAuthenticated, router])
+  }, [initialized, isAuthenticated, router]);
 
   useEffect(() => {
     if (isAuthenticated) {
-      dispatch(fetchDashboard())
+      dispatch(fetchDashboard());
     }
-  }, [isAuthenticated, dispatch])
+  }, [isAuthenticated, dispatch]);
 
   if (!initialized) {
     return (
@@ -35,20 +39,29 @@ export default function DashboardLayout({ children }) {
           </p>
         </div>
       </div>
-    )
+    );
   }
 
-  if (!isAuthenticated) return null
+  if (!isAuthenticated) return null;
 
   return (
-    <div className="flex h-screen bg-slate-900 font-sans text-slate-100 antialiased overflow-hidden">
-      <AdminSidebar />
+    <div className="flex h-screen bg-slate-950 font-sans text-slate-100 antialiased overflow-hidden">
+      {/* Sidebar (Desktop persistent + Mobile slide-over drawer) */}
+      <AdminSidebar
+        mobileOpen={sidebarOpen}
+        onCloseMobile={() => setSidebarOpen(false)}
+      />
+
+      {/* Main Column */}
       <div className="flex flex-1 flex-col overflow-hidden">
-        <AdminHeader />
-        <main className="flex-1 overflow-y-auto bg-slate-900/50 p-4 sm:p-6 lg:p-8">
+        {/* Header with Burger menu toggle */}
+        <AdminHeader onOpenSidebar={() => setSidebarOpen(true)} />
+
+        {/* Scrollable Main Area */}
+        <main className="flex-1 overflow-y-auto bg-slate-950/60 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>
     </div>
-  )
+  );
 }

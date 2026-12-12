@@ -2,7 +2,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import authReducer from './slices/authSlice';
 import dashboardReducer from './slices/dashboardSlice';
 import productReducer from './slices/productSlice';
-import serviceReducer from './slices/serviceSlice';
+import serviceReducer from "./slices/serviceSlice";
 import orderReducer from './slices/orderSlice';
 import inquiryReducer from './slices/inquirySlice';
 import areaReducer from './slices/areaSlice';
@@ -13,7 +13,7 @@ export const store = configureStore({
     auth: authReducer,
     dashboard: dashboardReducer,
     products: productReducer,
-    services: serviceReducer,
+    service: serviceReducer,
     orders: orderReducer,
     inquiries: inquiryReducer,
     areas: areaReducer,
