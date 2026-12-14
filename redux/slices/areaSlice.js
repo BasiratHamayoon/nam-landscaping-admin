@@ -1,147 +1,164 @@
-import { createSlice } from '@reduxjs/toolkit';
-
-const initialAreas = [
-  {
-    id: 'ZONE-DXB-01',
-    name: 'Emirates Hills & Montgomerie',
-    emirate: 'Dubai',
-    sectorCode: 'EH-SEC-A/P',
-    status: 'Active Operations',
-    activeContractsCount: 18,
-    leadEngineers: ['Eng. Tariq Al-Mansoor', 'Youssef El-Hassan'],
-    propertyTypes: ['Royal Palaces', 'Private Luxury Estates'],
-    waterPermitStatus: 'DEWA & Greywater Certified',
-    avgProjectBudget: 'AED 180,000',
-    description: 'Premier ultra-luxury residential community featuring expansive lawn turf, date palm groves, and automated drip irrigation systems.',
-    coverImage: 'https://images.unsplash.com/photo-1512453979798-5ea266f8880c?q=80&w=1000&auto=format&fit=crop'
-  },
-  {
-    id: 'ZONE-DXB-02',
-    name: 'Palm Jumeirah Fronds & Crescent',
-    emirate: 'Dubai',
-    sectorCode: 'PJ-FROND-A-N',
-    status: 'Active Operations',
-    activeContractsCount: 24,
-    leadEngineers: ['Ahmad Farooq', 'Zaid Naim'],
-    propertyTypes: ['Beachfront Villas', 'Resort Penthouses'],
-    waterPermitStatus: 'Nakheel Marine & Coastal Compliant',
-    avgProjectBudget: 'AED 220,000',
-    description: 'Beachfront coastal landscaping with saltwater-tolerant flora, specimen bougainvillea, and custom infinity pool surround greening.',
-    coverImage: 'https://images.unsplash.com/photo-1545165375-7c5f3e738034?q=80&w=1000&auto=format&fit=crop'
-  },
-  {
-    id: 'ZONE-DXB-03',
-    name: 'Jumeirah Golf Estates & Victory Heights',
-    emirate: 'Dubai',
-    sectorCode: 'JGE-EARTH-FIRE',
-    status: 'Active Operations',
-    activeContractsCount: 14,
-    leadEngineers: ['Bilal Mustafa'],
-    propertyTypes: ['Golf Course Villas', 'Private Mansions'],
-    waterPermitStatus: 'DEWA Approved',
-    avgProjectBudget: 'AED 150,000',
-    description: 'Fairway-facing estate gardens, bioclimatic pergolas, natural sandstone paving, and automated smart turf management.',
-    coverImage: 'https://images.unsplash.com/photo-1558904541-efa843a96f01?q=80&w=1000&auto=format&fit=crop'
-  },
-  {
-    id: 'ZONE-DXB-04',
-    name: 'Al Barari Sanctuary & Reserves',
-    emirate: 'Dubai',
-    sectorCode: 'AB-JASMINE-LEAF',
-    status: 'Active Operations',
-    activeContractsCount: 11,
-    leadEngineers: ['Faisal Farooq'],
-    propertyTypes: ['Botanical Sanctuary Villas'],
-    waterPermitStatus: 'Organic Eco-Soil Certified',
-    avgProjectBudget: 'AED 210,000',
-    description: 'Dense tropical botanical micro-climates, hydroponic water walls, and rare indoor/outdoor exotic specimen plant care.',
-    coverImage: 'https://images.unsplash.com/photo-1485955900006-10f4d324d411?q=80&w=1000&auto=format&fit=crop'
-  },
-  {
-    id: 'ZONE-DXB-05',
-    name: 'Dubai Hills Estate & Sidra',
-    emirate: 'Dubai',
-    sectorCode: 'DHE-SIDRA-PARK',
-    status: 'Active Operations',
-    activeContractsCount: 16,
-    leadEngineers: ['Karim Hassan'],
-    propertyTypes: ['Modern Family Villas', 'Parks & Plazas'],
-    waterPermitStatus: 'Emaar Master Plan Compliant',
-    avgProjectBudget: 'AED 95,000',
-    description: 'Contemporary minimalist garden designs, smart subterranean drip networks, and low-maintenance native desert flora.',
-    coverImage: 'https://images.unsplash.com/photo-1600566753376-12c8ab7fb75b?q=80&w=1000&auto=format&fit=crop'
-  },
-  {
-    id: 'ZONE-DXB-06',
-    name: 'Downtown Dubai & DIFC Towers',
-    emirate: 'Dubai',
-    sectorCode: 'DT-DIFC-HQ',
-    status: 'Limited Coverage',
-    activeContractsCount: 9,
-    leadEngineers: ['Eng. Sarah Jenkins'],
-    propertyTypes: ['Corporate Plazas', 'Penthouse Sky Gardens'],
-    waterPermitStatus: 'RTA & Municipality Approved',
-    avgProjectBudget: 'AED 130,000',
-    description: 'Vertical hydroponic living green walls, indoor air-purifying office plants, and high-rise balcony container gardens.',
-    coverImage: 'https://images.unsplash.com/photo-1509423350716-97f9360b4e09?q=80&w=1000&auto=format&fit=crop'
-  }
-];
+import { createSlice } from "@reduxjs/toolkit";
 
 const initialState = {
-  areas: initialAreas,
-  filters: {
-    search: '',
-    status: 'all'
+  areas: [],
+  kpis: {
+    totalZones: 0,
+    activeZones: 0,
+    totalContracts: 0,
   },
-  selectedArea: null
+  currentArea: null,
+  loading: false,
+  actionLoading: false,
+  error: null,
+  filters: {
+    search: "",
+    status: "all",
+    emirate: "all",
+    sortBy: "default",
+  },
 };
 
 const areaSlice = createSlice({
-  name: 'areas',
+  name: "areas",
   initialState,
   reducers: {
+    setLoading: (state, action) => {
+      state.loading = action.payload;
+    },
+    setActionLoading: (state, action) => {
+      state.actionLoading = action.payload;
+    },
+    setError: (state, action) => {
+      state.error = action.payload;
+      state.loading = false;
+      state.actionLoading = false;
+    },
+    clearError: (state) => {
+      state.error = null;
+    },
+    fetchAreasSuccess: (state, action) => {
+      state.areas = action.payload.areas || [];
+      if (action.payload.kpis) {
+        state.kpis = action.payload.kpis;
+      } else {
+        const totalZones = state.areas.length;
+        const activeZones = state.areas.filter(
+          (a) => (a.status || "").toLowerCase() === "active operations"
+        ).length;
+        const totalContracts = state.areas.reduce(
+          (sum, a) => sum + (Number(a.activeContractsCount) || 0),
+          0
+        );
+        state.kpis = { totalZones, activeZones, totalContracts };
+      }
+      state.loading = false;
+      state.error = null;
+    },
+    fetchAreaByIdSuccess: (state, action) => {
+      state.currentArea = action.payload;
+      state.loading = false;
+      state.error = null;
+    },
+    areaCreatedSuccess: (state, action) => {
+      state.areas.unshift(action.payload);
+      state.actionLoading = false;
+      state.error = null;
+    },
+    areaUpdatedSuccess: (state, action) => {
+      const updated = action.payload;
+      const targetId = updated.id || updated._id || updated.customId;
+      state.areas = state.areas.map((item) =>
+        (item.id || item._id || item.customId) === targetId ? { ...item, ...updated } : item
+      );
+      if (
+        state.currentArea &&
+        (state.currentArea.id || state.currentArea._id || state.currentArea.customId) === targetId
+      ) {
+        state.currentArea = { ...state.currentArea, ...updated };
+      }
+      state.actionLoading = false;
+      state.error = null;
+    },
+    areaDeletedSuccess: (state, action) => {
+      const deletedId = action.payload;
+      state.areas = state.areas.filter(
+        (item) => (item.id || item._id || item.customId) !== deletedId
+      );
+      if (
+        state.currentArea &&
+        (state.currentArea.id || state.currentArea._id || state.currentArea.customId) === deletedId
+      ) {
+        state.currentArea = null;
+      }
+      state.actionLoading = false;
+      state.error = null;
+    },
     setSearchQuery: (state, action) => {
       state.filters.search = action.payload;
     },
     setStatusFilter: (state, action) => {
       state.filters.status = action.payload;
     },
+    setEmirateFilter: (state, action) => {
+      state.filters.emirate = action.payload;
+    },
+    setSortBy: (state, action) => {
+      state.filters.sortBy = action.payload;
+    },
     resetFilters: (state) => {
-      state.filters = { search: '', status: 'all' };
+      state.filters = {
+        search: "",
+        status: "all",
+        emirate: "all",
+        sortBy: "default",
+      };
     },
-    setSelectedArea: (state, action) => {
-      state.selectedArea = action.payload;
-    },
-    addArea: (state, action) => {
-      state.areas.unshift(action.payload);
-    },
-    updateArea: (state, action) => {
-      const index = state.areas.findIndex((a) => a.id === action.payload.id);
-      if (index !== -1) {
-        state.areas[index] = { ...state.areas[index], ...action.payload };
-      }
-    },
-    deleteArea: (state, action) => {
-      state.areas = state.areas.filter((a) => a.id !== action.payload);
-      if (state.selectedArea && state.selectedArea.id === action.payload) {
-        state.selectedArea = null;
-      }
-    }
-  }
+  },
 });
 
 export const {
+  setLoading,
+  setActionLoading,
+  setError,
+  clearError,
+  fetchAreasSuccess,
+  fetchAreaByIdSuccess,
+  areaCreatedSuccess,
+  areaUpdatedSuccess,
+  areaDeletedSuccess,
   setSearchQuery,
   setStatusFilter,
+  setEmirateFilter,
+  setSortBy,
   resetFilters,
-  setSelectedArea,
-  addArea,
-  updateArea,
-  deleteArea
 } = areaSlice.actions;
 
-export const selectAreas = (state) => state.areas.areas;
-export const selectAreaFilters = (state) => state.areas.filters;
-export const selectSelectedArea = (state) => state.areas.selectedArea;
+// Selector Functions
+export const selectAreas = (state) =>
+  state?.areas?.areas || state?.area?.areas || [];
+
+export const selectAreaFilters = (state) =>
+  state?.areas?.filters || state?.area?.filters || initialState.filters;
+
+export const selectAreaKpis = (state) =>
+  state?.areas?.kpis || state?.area?.kpis || initialState.kpis;
+
+export const selectCurrentArea = (state) =>
+  state?.areas?.currentArea || state?.area?.currentArea || null;
+
+export const selectAreasLoading = (state) =>
+  state?.areas?.loading || state?.area?.loading || false;
+
+export const selectAreaActionLoading = (state) =>
+  state?.areas?.actionLoading || state?.area?.actionLoading || false;
+
+export const selectAreasError = (state) =>
+  state?.areas?.error || state?.area?.error || null;
+
+// Backward Compatibility Aliases
+export const addArea = areaCreatedSuccess;
+export const updateArea = areaUpdatedSuccess;
+export const deleteArea = areaDeletedSuccess;
 
 export default areaSlice.reducer;

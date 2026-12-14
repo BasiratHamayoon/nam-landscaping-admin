@@ -1,16 +1,20 @@
-'use client';
+"use client";
 
-import { useState, useMemo } from 'react';
-import Link from 'next/link';
-import { useSelector, useDispatch } from 'react-redux';
+import React, { useEffect, useState, useMemo, useRef } from "react";
+import Link from "next/link";
+import { useDispatch, useSelector } from "react-redux";
 import {
-  selectAreas,
-  selectAreaFilters,
+  fetchAdminAreas,
+  deleteAreaAction,
+  toggleAreaStatusAction,
+} from "@/redux/actions/areaActions";
+import {
   setSearchQuery,
   setStatusFilter,
+  setEmirateFilter,
+  setSortBy,
   resetFilters,
-  deleteArea
-} from '@/redux/slices/areaSlice';
+} from "@/redux/slices/areaSlice";
 import {
   MapPin,
   Building2,
@@ -20,402 +24,795 @@ import {
   Plus,
   Search,
   Trash2,
-  Edit3,
+  Pencil,
   Eye,
-  Download,
+  EyeOff,
   RefreshCw,
   Droplets,
   Users,
   Award,
-  Sparkles,
-  ChevronRight,
-  AlertCircle
-} from 'lucide-react';
+  MoreVertical,
+  LayoutGrid,
+  List,
+  SlidersHorizontal,
+  X,
+  Compass,
+  AlertCircle,
+} from "lucide-react";
 
 export default function ServiceAreasPage() {
   const dispatch = useDispatch();
-  const areas = useSelector(selectAreas) || [];
-  const filters = useSelector(selectAreaFilters) || { search: '', status: 'all' };
 
-  const [viewMode, setViewMode] = useState('grid');
-  const [deleteId, setDeleteId] = useState(null);
+  // Safe inline selector that will never receive undefined
+  const areasState = useSelector((state) => state.areas || state.area || {});
+  const areas = areasState.areas || [];
+  const filters = areasState.filters || {
+    search: "",
+    status: "all",
+    emirate: "all",
+    sortBy: "default",
+  };
+  const loading = Boolean(areasState.loading);
+  const actionLoading = Boolean(areasState.actionLoading);
+  const error = areasState.error || null;
 
-  const filteredAreas = useMemo(() => {
-    return areas.filter((area) => {
-      const query = filters.search.toLowerCase();
-      const matchesSearch =
-        area.name.toLowerCase().includes(query) ||
-        area.id.toLowerCase().includes(query) ||
-        area.sectorCode.toLowerCase().includes(query) ||
-        area.description.toLowerCase().includes(query);
-
-      const matchesStatus =
-        filters.status === 'all' || area.status.toLowerCase() === filters.status.toLowerCase();
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [areas, filters]);
-
+  // Compute or read KPIs safely
   const kpis = useMemo(() => {
+    if (areasState.kpis && typeof areasState.kpis === "object") {
+      return areasState.kpis;
+    }
     const totalZones = areas.length;
-    const activeZones = areas.filter((a) => a.status === 'Active Operations').length;
-    const totalContracts = areas.reduce((sum, a) => sum + (a.activeContractsCount || 0), 0);
+    const activeZones = areas.filter(
+      (a) => (a.status || "").toLowerCase() === "active operations"
+    ).length;
+    const totalContracts = areas.reduce(
+      (sum, a) => sum + (Number(a.activeContractsCount) || 0),
+      0
+    );
     return { totalZones, activeZones, totalContracts };
-  }, [areas]);
+  }, [areasState.kpis, areas]);
 
-  const handleDeleteConfirm = () => {
-    if (deleteId) {
-      dispatch(deleteArea(deleteId));
-      setDeleteId(null);
+  const [viewMode, setViewMode] = useState("table");
+  const [activeMenuId, setActiveMenuId] = useState(null);
+  const [deleteModal, setDeleteModal] = useState({ isOpen: false, area: null });
+  const [toastMessage, setToastMessage] = useState(null);
+
+  const menuRef = useRef(null);
+
+  // Close menus on outside click
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setActiveMenuId(null);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  // Restore preferred view mode
+  useEffect(() => {
+    const saved = localStorage.getItem("maple_areas_view_mode");
+    if (saved === "grid" || saved === "table") {
+      setViewMode(saved);
+    }
+    loadData();
+  }, [dispatch]);
+
+  const handleViewModeChange = (mode) => {
+    setViewMode(mode);
+    localStorage.setItem("maple_areas_view_mode", mode);
+  };
+
+  const loadData = () => {
+    dispatch(fetchAdminAreas());
+  };
+
+  const showToast = (text, type = "success") => {
+    setToastMessage({ text, type });
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  // Status Toggle
+  const handleToggleStatus = async (id, currentStatus) => {
+    try {
+      await dispatch(toggleAreaStatusAction(id, currentStatus));
+      showToast("Service zone operational status updated!");
+    } catch (err) {
+      showToast(err.message || "Failed to update status", "error");
     }
   };
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'Active Operations':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Active Operations
-          </span>
-        );
-      case 'Limited Coverage':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-            <Clock className="w-3 h-3 text-amber-600" /> Limited Coverage
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-700">
-            {status}
-          </span>
-        );
+  // Delete Zone
+  const handleDeleteConfirm = async () => {
+    if (!deleteModal.area) return;
+    const targetId =
+      deleteModal.area.id || deleteModal.area.customId || deleteModal.area._id;
+    try {
+      await dispatch(deleteAreaAction(targetId));
+      setDeleteModal({ isOpen: false, area: null });
+      showToast("Service zone removed from operational coverage!");
+    } catch (err) {
+      showToast(err.message || "Failed to delete service zone", "error");
     }
+  };
+
+  // Filtered & Sorted Areas
+  const filteredAreas = useMemo(() => {
+    let result = Array.isArray(areas) ? [...areas] : [];
+
+    if (filters.search?.trim()) {
+      const q = filters.search.toLowerCase();
+      result = result.filter(
+        (a) =>
+          (a.name || "").toLowerCase().includes(q) ||
+          (a.id || "").toLowerCase().includes(q) ||
+          (a.customId || "").toLowerCase().includes(q) ||
+          (a.sectorCode || "").toLowerCase().includes(q) ||
+          (a.description || "").toLowerCase().includes(q) ||
+          (a.emirate || "").toLowerCase().includes(q)
+      );
+    }
+
+    if (filters.status && filters.status !== "all") {
+      result = result.filter(
+        (a) => (a.status || "").toLowerCase() === filters.status.toLowerCase()
+      );
+    }
+
+    if (filters.emirate && filters.emirate !== "all") {
+      result = result.filter(
+        (a) => (a.emirate || "").toLowerCase() === filters.emirate.toLowerCase()
+      );
+    }
+
+    if (filters.sortBy === "estates-desc") {
+      result.sort((a, b) => (b.activeContractsCount || 0) - (a.activeContractsCount || 0));
+    } else if (filters.sortBy === "name-asc") {
+      result.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    }
+
+    return result;
+  }, [areas, filters]);
+
+  // Operational Status Badge
+  const renderStatusBadge = (status) => {
+    const s = (status || "").toLowerCase();
+    if (s === "active operations") {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 text-[11px] font-medium">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          Active Operations
+        </span>
+      );
+    }
+    if (s === "limited coverage") {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-950/80 border border-amber-800/60 text-amber-300 text-[11px] font-medium">
+          <Clock size={12} className="text-amber-400" />
+          Limited Coverage
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-medium">
+        <span className="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+        {status || "Draft"}
+      </span>
+    );
   };
 
   return (
-    <div className="space-y-6 pb-12">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 pb-24" ref={menuRef}>
+      {/* Toast Alert */}
+      {toastMessage && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-2xl border text-sm font-medium transition-all duration-300 animate-in fade-in slide-in-from-bottom-5 ${
+            toastMessage.type === "error"
+              ? "bg-rose-950/95 border-rose-800 text-rose-200 shadow-rose-950/50"
+              : "bg-slate-900/95 border-emerald-500/50 text-emerald-300 shadow-emerald-950/50"
+          }`}
+        >
+          {toastMessage.type === "error" ? (
+            <AlertCircle size={18} className="text-rose-400 shrink-0" />
+          ) : (
+            <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
+          )}
+          <span>{toastMessage.text}</span>
+          <button
+            onClick={() => setToastMessage(null)}
+            className="ml-2 text-slate-400 hover:text-slate-100"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Top Header Controls Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-slate-950 p-6 rounded-2xl border border-slate-800">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#07190e]" style={{ fontFamily: 'var(--font-playfair), serif' }}>
+          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider mb-1">
+            <Compass size={14} />
+            <span>Operational Logistics & Territories</span>
+          </div>
+          <h1 className="text-2xl font-bold text-white tracking-tight">
             Service Zones & Areas We Serve
           </h1>
-          <p className="text-sm text-gray-600 mt-1">
-            Manage operational Dubai sectors, engineer assignments, and municipal water permits.
+          <p className="text-slate-400 text-sm mt-0.5">
+            Manage operational UAE sectors, municipal water approvals, and site engineer assignments.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex items-center gap-2.5">
+          {/* Layout Switcher */}
+          <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 p-1 rounded-xl">
+            <button
+              onClick={() => handleViewModeChange("table")}
+              title="Table View"
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                viewMode === "table"
+                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
+                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
+              }`}
+            >
+              <List size={14} />
+              <span className="hidden sm:inline">Table</span>
+            </button>
+            <button
+              onClick={() => handleViewModeChange("grid")}
+              title="Grid View"
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                viewMode === "grid"
+                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
+                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
+              }`}
+            >
+              <LayoutGrid size={14} />
+              <span className="hidden sm:inline">Grid</span>
+            </button>
+          </div>
+
+          {/* Refresh Button */}
+          <button
+            onClick={loadData}
+            disabled={loading}
+            title="Refresh Zones"
+            className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition disabled:opacity-50"
+          >
+            <RefreshCw size={16} className={loading ? "animate-spin text-emerald-400" : ""} />
+          </button>
+
+          {/* Add Zone Button */}
           <Link
             href="/dashboard/areas/new"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#07190e] text-white hover:bg-[#11381e] font-semibold text-sm transition-colors shadow-sm"
+            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg shadow-emerald-950/40 transition active:scale-[0.98]"
           >
-            <Plus className="w-4 h-4" /> Add Service Zone
+            <Plus size={15} />
+            <span>Add Service Zone</span>
           </Link>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex items-start justify-between">
+      {/* Metric Quick Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">Coverage Zones</p>
-            <h3 className="text-2xl font-bold text-[#07190e] mt-2">{kpis.totalZones} Sectors</h3>
-            <span className="inline-flex items-center gap-1 text-xs text-emerald-600 mt-1 font-medium">
-              <MapPin className="w-3 h-3" /> Across Dubai & Emirates
-            </span>
+            <p className="text-xs text-slate-400 font-medium">Coverage Sectors</p>
+            <p className="text-xl font-bold text-white mt-1">{kpis.totalZones || areas.length}</p>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-800">
-            <MapPin className="w-5 h-5" />
+          <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <MapPin size={18} />
           </div>
         </div>
 
-        <div className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex items-start justify-between">
+        <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">Active Operational Teams</p>
-            <h3 className="text-2xl font-bold text-[#07190e] mt-2">{kpis.activeZones} Active</h3>
-            <span className="inline-flex items-center gap-1 text-xs text-blue-600 mt-1 font-medium">
-              <Users className="w-3 h-3" /> Dedicated Site Engineers
-            </span>
+            <p className="text-xs text-slate-400 font-medium">Active Operations</p>
+            <p className="text-xl font-bold text-emerald-400 mt-1">
+              {kpis.activeZones !== undefined
+                ? kpis.activeZones
+                : areas.filter((a) => (a.status || "").toLowerCase() === "active operations").length}
+            </p>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-700">
-            <Building2 className="w-5 h-5" />
+          <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <Users size={18} />
           </div>
         </div>
 
-        <div className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex items-start justify-between">
+        <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">Serviced Estates & Projects</p>
-            <h3 className="text-2xl font-bold text-[#07190e] mt-2">{kpis.totalContracts} Properties</h3>
-            <span className="inline-flex items-center gap-1 text-xs text-amber-600 mt-1 font-medium">
-              <Award className="w-3 h-3" /> Active Maintenance Contracts
-            </span>
+            <p className="text-xs text-slate-400 font-medium">Serviced Estates</p>
+            <p className="text-xl font-bold text-cyan-400 mt-1">
+              {kpis.totalContracts !== undefined
+                ? kpis.totalContracts
+                : areas.reduce((sum, a) => sum + (Number(a.activeContractsCount) || 0), 0)}
+            </p>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-700">
-            <ShieldCheck className="w-5 h-5" />
+          <div className="p-2.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+            <Award size={18} />
+          </div>
+        </div>
+
+        <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-400 font-medium">DEWA & Water Permits</p>
+            <p className="text-xl font-bold text-amber-400 mt-1">
+              {
+                areas.filter((a) =>
+                  (a.waterPermitStatus || "").toLowerCase().includes("approved")
+                ).length
+              }
+            </p>
+          </div>
+          <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <Droplets size={18} />
           </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
-          <div className="flex items-center gap-1 bg-gray-100/80 p-1 rounded-lg">
-            <button
-              onClick={() => dispatch(setStatusFilter('all'))}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
-                filters.status === 'all'
-                  ? 'bg-white text-[#07190e] shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              All Statuses
-            </button>
-            <button
-              onClick={() => dispatch(setStatusFilter('Active Operations'))}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
-                filters.status === 'Active Operations'
-                  ? 'bg-white text-emerald-800 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              Active Operations
-            </button>
-            <button
-              onClick={() => dispatch(setStatusFilter('Limited Coverage'))}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
-                filters.status === 'Limited Coverage'
-                  ? 'bg-white text-amber-800 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              Limited Coverage
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500 font-medium">View:</span>
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`px-2.5 py-1.5 rounded text-xs font-medium border ${
-                viewMode === 'grid' ? 'bg-[#07190e] text-white border-[#07190e]' : 'bg-white text-gray-600 border-gray-200'
-              }`}
-            >
-              Grid Cards
-            </button>
-            <button
-              onClick={() => setViewMode('table')}
-              className={`px-2.5 py-1.5 rounded text-xs font-medium border ${
-                viewMode === 'table' ? 'bg-[#07190e] text-white border-[#07190e]' : 'bg-white text-gray-600 border-gray-200'
-              }`}
-            >
-              Table
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-10 relative">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+      {/* Filter and Search Bar */}
+      <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Search Box */}
+          <div className="relative">
+            <Search
+              size={15}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
+            />
             <input
               type="text"
-              placeholder="Search zone name, sector code, or description..."
+              placeholder="Search zone, sector code..."
               value={filters.search}
               onChange={(e) => dispatch(setSearchQuery(e.target.value))}
-              className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#07190e] bg-gray-50/50"
+              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
             />
+            {filters.search && (
+              <button
+                onClick={() => dispatch(setSearchQuery(""))}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
-          <div className="md:col-span-2 flex items-center">
+          {/* Status Filter */}
+          <div className="relative">
+            <SlidersHorizontal
+              size={15}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
+            />
+            <select
+              value={filters.status}
+              onChange={(e) => dispatch(setStatusFilter(e.target.value))}
+              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 transition appearance-none cursor-pointer"
+            >
+              <option value="all">All Operational Statuses</option>
+              <option value="Active Operations">Active Operations</option>
+              <option value="Limited Coverage">Limited Coverage</option>
+              <option value="Draft">Draft / Inactive</option>
+            </select>
+          </div>
+
+          {/* Emirate Filter */}
+          <div className="relative">
+            <Building2
+              size={15}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
+            />
+            <select
+              value={filters.emirate}
+              onChange={(e) => dispatch(setEmirateFilter(e.target.value))}
+              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 transition appearance-none cursor-pointer"
+            >
+              <option value="all">All Emirates</option>
+              <option value="Dubai">Dubai</option>
+              <option value="Abu Dhabi">Abu Dhabi</option>
+              <option value="Sharjah">Sharjah</option>
+              <option value="Ajman">Ajman</option>
+              <option value="Ras Al Khaimah">Ras Al Khaimah</option>
+            </select>
+          </div>
+
+          {/* Sort By */}
+          <div className="flex gap-2">
+            <select
+              value={filters.sortBy}
+              onChange={(e) => dispatch(setSortBy(e.target.value))}
+              className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 transition appearance-none cursor-pointer"
+            >
+              <option value="default">Default Sorting</option>
+              <option value="estates-desc">Active Estates (High - Low)</option>
+              <option value="name-asc">Zone Title (A - Z)</option>
+            </select>
+
             <button
               onClick={() => dispatch(resetFilters())}
-              className="w-full py-2 px-2 text-xs font-semibold text-gray-600 hover:text-rose-600 border border-gray-200 hover:border-rose-200 rounded-lg bg-white flex items-center justify-center gap-1 transition-colors"
+              title="Reset Filters"
+              className="p-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-white rounded-xl transition"
             >
-              <RefreshCw className="w-3.5 h-3.5" /> Reset
+              <RefreshCw size={14} />
             </button>
           </div>
         </div>
       </div>
 
-      {filteredAreas.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 p-12 text-center shadow-sm">
-          <MapPin className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-gray-800">No service zones found</h3>
-          <p className="text-sm text-gray-500 mt-1">Try adjusting your search criteria.</p>
+      {/* Main Content Area */}
+      {loading && areas.length === 0 ? (
+        <div className="bg-slate-950 border border-slate-800 rounded-2xl p-16 text-center">
+          <RefreshCw size={28} className="animate-spin text-emerald-400 mx-auto mb-3" />
+          <p className="text-white font-medium text-sm">Loading service zones...</p>
+          <p className="text-slate-500 text-xs mt-1">
+            Synchronizing operational sectors with The Maple Landscaping backend
+          </p>
+        </div>
+      ) : error && areas.length === 0 ? (
+        <div className="bg-slate-950 border border-rose-900/50 rounded-2xl p-12 text-center">
+          <AlertCircle size={32} className="text-rose-400 mx-auto mb-3" />
+          <h3 className="text-white font-semibold text-base">Failed to Synchronize Service Zones</h3>
+          <p className="text-slate-400 text-xs mt-1 max-w-md mx-auto">{error}</p>
           <button
-            onClick={() => dispatch(resetFilters())}
-            className="mt-4 px-4 py-2 bg-[#07190e] text-white text-xs font-medium rounded-lg"
+            onClick={loadData}
+            className="mt-4 px-4 py-2 bg-slate-900 border border-slate-700 hover:border-slate-500 text-white rounded-xl text-xs font-medium transition"
           >
-            Clear Filters
+            Retry Connection
           </button>
         </div>
-      ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredAreas.map((area) => (
-            <div key={area.id} className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
-              <div>
-                <div className="relative h-44 w-full bg-gray-100 overflow-hidden">
-                  {area.coverImage ? (
-                    <img src={area.coverImage} alt={area.name} className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-gray-100 text-gray-400">
-                      <MapPin className="w-8 h-8" />
-                    </div>
-                  )}
-                  <div className="absolute top-3 left-3">
-                    <span className="font-mono text-xs font-bold bg-[#07190e]/90 text-white px-2.5 py-1 rounded-md backdrop-blur-xs">
-                      {area.sectorCode}
-                    </span>
-                  </div>
-                  <div className="absolute top-3 right-3">
-                    {getStatusBadge(area.status)}
-                  </div>
-                </div>
-
-                <div className="p-5 space-y-3">
-                  <div>
-                    <h3 className="text-lg font-bold text-gray-900" style={{ fontFamily: 'var(--font-playfair), serif' }}>
-                      {area.name}
-                    </h3>
-                    <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{area.description}</p>
-                  </div>
-
-                  <div className="space-y-2 pt-2 border-t border-gray-100 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-500">Active Estates:</span>
-                      <span className="font-bold text-[#07190e]">{area.activeContractsCount} Properties</span>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-500">Water Compliance:</span>
-                      <span className="font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded text-[11px] line-clamp-1">
-                        {area.waterPermitStatus}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-gray-500">Lead Engineers:</span>
-                      <span className="font-medium text-gray-800 line-clamp-1">
-                        {area.leadEngineers?.join(', ') || 'Unassigned'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-4 bg-gray-50 border-t border-gray-100 flex items-center justify-between">
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => setDeleteId(area.id)}
-                    className="p-1.5 text-gray-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
-                    title="Delete Zone"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <Link
-                  href={`/dashboard/areas/${area.id}`}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#07190e] text-white text-xs font-semibold rounded-lg hover:bg-[#11381e] transition-colors"
-                >
-                  Manage Zone <ChevronRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            </div>
-          ))}
+      ) : filteredAreas.length === 0 ? (
+        <div className="bg-slate-950 border border-slate-800 rounded-2xl p-16 text-center">
+          <MapPin size={36} className="text-slate-600 mx-auto mb-3" />
+          <h3 className="text-white font-semibold text-base">No Service Zones Found</h3>
+          <p className="text-slate-400 text-xs mt-1 max-w-md mx-auto">
+            No operational sectors match your filter parameters. Clear the query or register a new zone.
+          </p>
+          <div className="flex items-center justify-center gap-3 mt-4">
+            <button
+              onClick={() => dispatch(resetFilters())}
+              className="px-4 py-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-xl text-xs font-medium transition"
+            >
+              Clear Filters
+            </button>
+            <Link
+              href="/dashboard/areas/new"
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-medium transition"
+            >
+              Register First Zone
+            </Link>
+          </div>
         </div>
-      ) : (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+      ) : viewMode === "table" ? (
+        /* TABLE VIEW */
+        <div className="bg-slate-950 border border-slate-800 rounded-2xl pb-36 min-h-[440px]">
+          <div className="overflow-x-auto min-h-[380px]">
+            <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-gray-50/80 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider text-gray-500">
-                  <th className="py-3.5 px-4">Sector / Zone Name</th>
-                  <th className="py-3.5 px-4">Emirate</th>
-                  <th className="py-3.5 px-4">Active Projects</th>
-                  <th className="py-3.5 px-4">Assigned Engineers</th>
-                  <th className="py-3.5 px-4">Water Compliance</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                <tr className="border-b border-slate-800 bg-slate-900/60 text-slate-400 font-semibold tracking-wider uppercase text-[11px]">
+                  <th className="py-4 px-5">Sector Code & Zone Name</th>
+                  <th className="py-4 px-5">Emirate</th>
+                  <th className="py-4 px-5">Active Estates</th>
+                  <th className="py-4 px-5">Assigned Engineers</th>
+                  <th className="py-4 px-5">Water Compliance</th>
+                  <th className="py-4 px-5">Status</th>
+                  <th className="py-4 px-5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-sm">
-                {filteredAreas.map((area) => (
-                  <tr key={area.id} className="hover:bg-gray-50/60 transition-colors">
-                    <td className="py-3.5 px-4">
-                      <div className="font-mono text-xs font-bold text-[#07190e]">{area.sectorCode}</div>
-                      <div className="font-semibold text-gray-900 text-xs mt-0.5">{area.name}</div>
-                    </td>
+              <tbody className="divide-y divide-slate-800/60 text-slate-300">
+                {filteredAreas.map((area, index) => {
+                  const areaId = area.id || area.customId || area._id;
+                  const isBottomRow =
+                    index >= filteredAreas.length - 2 && filteredAreas.length > 2;
 
-                    <td className="py-3.5 px-4 text-xs font-medium text-gray-700">
-                      {area.emirate}
-                    </td>
+                  return (
+                    <tr
+                      key={areaId || index}
+                      className="hover:bg-slate-900/40 transition-colors group"
+                    >
+                      {/* Name & Sector Code */}
+                      <td className="py-3.5 px-5">
+                        <div className="flex items-center gap-3.5">
+                          <div className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden shrink-0 flex items-center justify-center">
+                            {area.coverImage || area.image ? (
+                              <img
+                                src={area.coverImage || area.image}
+                                alt={area.name}
+                                className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                                onError={(e) => {
+                                  e.target.style.display = "none";
+                                }}
+                              />
+                            ) : (
+                              <MapPin size={18} className="text-emerald-500/70" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="font-mono text-[11px] font-bold text-emerald-400">
+                              {area.sectorCode || "DXB-SEC-01"}
+                            </div>
+                            <Link
+                              href={`/dashboard/areas/${areaId}`}
+                              className="font-semibold text-white hover:text-emerald-400 transition text-sm leading-snug line-clamp-1 mt-0.5"
+                            >
+                              {area.name}
+                            </Link>
+                            <span className="text-[10px] text-slate-500 font-mono">
+                              ID: {areaId}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
 
-                    <td className="py-3.5 px-4 font-bold text-xs text-gray-900">
-                      {area.activeContractsCount} Estates
-                    </td>
+                      {/* Emirate */}
+                      <td className="py-3.5 px-5">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 font-medium text-[11px]">
+                          <Building2 size={12} className="text-cyan-400 shrink-0" />
+                          <span>{area.emirate || "Dubai"}</span>
+                        </span>
+                      </td>
 
-                    <td className="py-3.5 px-4 text-xs text-gray-600 max-w-xs">
-                      {area.leadEngineers?.join(', ') || 'Unassigned'}
-                    </td>
+                      {/* Active Estates */}
+                      <td className="py-3.5 px-5">
+                        <div className="font-semibold text-white text-sm">
+                          {area.activeContractsCount || 0} Properties
+                        </div>
+                        <span className="text-[10px] text-slate-500 font-medium">
+                          {area.avgProjectBudget || "Avg. AED 150K"}
+                        </span>
+                      </td>
 
-                    <td className="py-3.5 px-4">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
-                        <Droplets className="w-3 h-3 text-emerald-600" /> {area.waterPermitStatus}
-                      </span>
-                    </td>
+                      {/* Lead Engineers */}
+                      <td className="py-3.5 px-5">
+                        <div className="text-xs text-slate-300 max-w-xs truncate">
+                          {Array.isArray(area.leadEngineers) && area.leadEngineers.length > 0
+                            ? area.leadEngineers.join(", ")
+                            : "Site Engineers Assigned"}
+                        </div>
+                      </td>
 
-                    <td className="py-3.5 px-4">
-                      {getStatusBadge(area.status)}
-                    </td>
+                      {/* Water Compliance */}
+                      <td className="py-3.5 px-5">
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-800/40 text-emerald-300 text-[11px] font-medium">
+                          <Droplets size={12} className="text-emerald-400 shrink-0" />
+                          <span className="truncate max-w-[120px]">
+                            {area.waterPermitStatus || "DEWA Approved"}
+                          </span>
+                        </span>
+                      </td>
 
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Link
-                          href={`/dashboard/areas/${area.id}`}
-                          className="p-1.5 text-gray-600 hover:text-[#07190e] hover:bg-gray-100 rounded-lg transition-colors"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Link>
-                        <button
-                          onClick={() => setDeleteId(area.id)}
-                          className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      {/* Status */}
+                      <td className="py-3.5 px-5">{renderStatusBadge(area.status)}</td>
+
+                      {/* Actions Column */}
+                      <td className="py-3.5 px-5 text-right relative">
+                        <div className="relative inline-block text-left">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuId(activeMenuId === areaId ? null : areaId);
+                            }}
+                            className={`p-2 rounded-lg border transition ${
+                              activeMenuId === areaId
+                                ? "bg-slate-800 border-slate-700 text-white"
+                                : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800"
+                            }`}
+                            title="Zone Actions"
+                          >
+                            <MoreVertical size={14} />
+                          </button>
+
+                          {activeMenuId === areaId && (
+                            <div
+                              className={`absolute right-0 w-48 bg-slate-900 border border-slate-700/80 rounded-xl shadow-2xl py-1 z-50 text-left backdrop-blur-md animate-in fade-in ${
+                                isBottomRow
+                                  ? "bottom-full mb-2 origin-bottom-right"
+                                  : "top-full mt-2 origin-top-right"
+                              }`}
+                            >
+                              <Link
+                                href={`/dashboard/areas/${areaId}`}
+                                onClick={() => setActiveMenuId(null)}
+                                className="flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium text-slate-300 hover:text-emerald-400 hover:bg-slate-800/90 transition"
+                              >
+                                <Pencil size={13} className="text-emerald-400" />
+                                <span>Edit Specifications</span>
+                              </Link>
+
+                              <button
+                                onClick={() => {
+                                  handleToggleStatus(areaId, area.status);
+                                  setActiveMenuId(null);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium text-slate-300 hover:text-cyan-400 hover:bg-slate-800/90 transition text-left"
+                              >
+                                {area.status === "Active Operations" ? (
+                                  <>
+                                    <EyeOff size={13} className="text-amber-400" />
+                                    <span>Limit Operations</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Eye size={13} className="text-emerald-400" />
+                                    <span>Activate Operations</span>
+                                  </>
+                                )}
+                              </button>
+
+                              <div className="border-t border-slate-800 my-1"></div>
+                              <button
+                                onClick={() => {
+                                  setDeleteModal({ isOpen: true, area });
+                                  setActiveMenuId(null);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 transition text-left"
+                              >
+                                <Trash2 size={13} className="text-rose-400" />
+                                <span>Delete Zone</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
+      ) : (
+        /* GRID VIEW */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredAreas.map((area, index) => {
+            const areaId = area.id || area.customId || area._id;
+            const displayImage = area.coverImage || area.image;
+
+            return (
+              <div
+                key={areaId || index}
+                className="bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden hover:border-slate-700 transition flex flex-col group"
+              >
+                {/* Image Cover */}
+                <div className="relative h-44 bg-slate-900 border-b border-slate-800 overflow-hidden">
+                  {displayImage ? (
+                    <img
+                      src={displayImage}
+                      alt={area.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                      onError={(e) => {
+                        e.target.style.display = "none";
+                      }}
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-slate-600 gap-2">
+                      <MapPin size={24} className="text-emerald-500/50" />
+                      <span className="text-xs">No Cover Image</span>
+                    </div>
+                  )}
+
+                  {/* Top Badges */}
+                  <div className="absolute top-3 left-3">
+                    <span className="font-mono text-xs font-bold bg-slate-950/90 text-emerald-400 px-2.5 py-1 rounded-lg backdrop-blur-md border border-slate-800">
+                      {area.sectorCode || "DXB-SEC-01"}
+                    </span>
+                  </div>
+
+                  <div className="absolute top-3 right-3">
+                    {renderStatusBadge(area.status)}
+                  </div>
+                </div>
+
+                {/* Card Body */}
+                <div className="p-5 flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        {area.emirate || "Dubai"}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">ID: {areaId}</span>
+                    </div>
+
+                    <h3 className="font-bold text-white text-base mt-1 group-hover:text-emerald-400 transition line-clamp-1">
+                      {area.name}
+                    </h3>
+                    <p className="text-slate-400 text-xs mt-1 line-clamp-2">
+                      {area.description ||
+                        "Standard landscaping operational sector with municipal water infrastructure."}
+                    </p>
+
+                    <div className="space-y-2 mt-4 pt-4 border-t border-slate-800/80 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Active Estates:</span>
+                        <span className="font-bold text-white">
+                          {area.activeContractsCount || 0} Properties
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Water Compliance:</span>
+                        <span className="font-medium text-emerald-400 flex items-center gap-1">
+                          <Droplets size={12} />
+                          {area.waterPermitStatus || "DEWA Approved"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-slate-500">Lead Engineers:</span>
+                        <span className="font-medium text-slate-300 truncate max-w-[160px]">
+                          {Array.isArray(area.leadEngineers) && area.leadEngineers.length > 0
+                            ? area.leadEngineers.join(", ")
+                            : "On Assignment"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card Footer */}
+                  <div className="mt-5 pt-4 border-t border-slate-800 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] text-slate-500 uppercase font-semibold tracking-wider block">
+                        Est. Budget
+                      </span>
+                      <span className="text-sm font-bold text-emerald-400">
+                        {area.avgProjectBudget || "AED 150K"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/dashboard/areas/${areaId}`}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800 text-slate-200 hover:text-emerald-400 text-xs font-medium transition"
+                      >
+                        <Pencil size={13} />
+                        <span>Manage</span>
+                      </Link>
+
+                      <button
+                        onClick={() => setDeleteModal({ isOpen: true, area })}
+                        className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 transition"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
 
-      {deleteId && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4">
-            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
-              <AlertCircle className="w-6 h-6" />
+      {/* Delete Confirmation Modal */}
+      {deleteModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95">
+            <div className="w-12 h-12 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mb-4">
+              <Trash2 size={22} />
             </div>
-            <div className="text-center">
-              <h3 className="text-lg font-bold text-gray-900" style={{ fontFamily: 'var(--font-playfair), serif' }}>
-                Delete Service Zone?
-              </h3>
-              <p className="text-xs text-gray-500 mt-1">
-                Are you sure you want to remove <span className="font-mono font-bold text-gray-800">{deleteId}</span>?
-              </p>
-            </div>
-            <div className="flex items-center justify-center gap-3 pt-2">
+            <h3 className="text-lg font-bold text-white">Delete Service Zone?</h3>
+            <p className="text-slate-400 text-xs mt-2 leading-relaxed">
+              Are you sure you want to remove{" "}
+              <span className="text-white font-semibold">
+                "{deleteModal.area?.name}" ({deleteModal.area?.sectorCode})
+              </span>
+              ? This action will remove operational routing for this territory.
+            </p>
+
+            <div className="flex items-center justify-end gap-3 mt-6">
               <button
-                onClick={() => setDeleteId(null)}
-                className="px-4 py-2 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg"
+                type="button"
+                onClick={() => setDeleteModal({ isOpen: false, area: null })}
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-medium transition disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleDeleteConfirm}
-                className="px-4 py-2 text-xs font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors"
+                disabled={actionLoading}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium shadow-lg shadow-rose-950/50 transition disabled:opacity-50"
               >
-                Delete Zone
+                {actionLoading && <RefreshCw size={13} className="animate-spin" />}
+                <span>Delete Zone</span>
               </button>
             </div>
           </div>
