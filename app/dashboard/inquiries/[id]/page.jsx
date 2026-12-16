@@ -1,15 +1,20 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useSelector, useDispatch } from 'react-redux';
 import {
-  selectInquiries,
+  selectSelectedInquiry,
+  selectInquiriesLoading,
+  selectInquiriesActionLoading,
+} from '@/redux/slices/inquirySlice';
+import {
+  fetchInquiryById,
   updateInquiryStatus,
   assignConsultant,
-  addInquiryNote
-} from '@/redux/slices/inquirySlice';
+  addInquiryNote,
+} from '@/redux/actions/inquiryActions';
 import {
   ArrowLeft,
   Phone,
@@ -17,19 +22,17 @@ import {
   Building,
   MapPin,
   Calendar,
-  DollarSign,
   Crown,
   Sparkles,
   UserCheck,
   CheckCircle2,
-  Clock,
   AlertCircle,
-  XCircle,
   Plus,
   RefreshCw,
   X,
   Send,
-  Briefcase
+  Briefcase,
+  DollarSign,
 } from 'lucide-react';
 
 function InquiryDetailContent() {
@@ -38,65 +41,97 @@ function InquiryDetailContent() {
   const dispatch = useDispatch();
   const inquiryId = params?.id;
 
-  const inquiries = useSelector(selectInquiries) || [];
-  const inquiry = inquiries.find((i) => i.id === inquiryId);
+  const inquiry = useSelector(selectSelectedInquiry);
+  const loading = useSelector(selectInquiriesLoading);
+  const actionLoading = useSelector(selectInquiriesActionLoading);
 
-  const [showModal, setShowModal] = useState(false);
-  const [statusVal, setStatusVal] = useState(inquiry?.status || '');
-  const [consultantVal, setConsultantVal] = useState(inquiry?.assignedConsultant || '');
-  const [consultationDateVal, setConsultationDateVal] = useState(inquiry?.consultationDate || '');
+  const [showManageModal, setShowManageModal] = useState(false);
+  const [statusVal, setStatusVal] = useState('');
+  const [consultantVal, setConsultantVal] = useState('');
+  const [consultationDateVal, setConsultationDateVal] = useState('');
   const [statusNoteVal, setStatusNoteVal] = useState('');
 
   const [newNoteText, setNewNoteText] = useState('');
 
-  if (!inquiry) {
+  // Fetch from DB
+  useEffect(() => {
+    if (inquiryId) {
+      dispatch(fetchInquiryById(inquiryId));
+    }
+  }, [inquiryId, dispatch]);
+
+  useEffect(() => {
+    if (inquiry) {
+      setStatusVal(inquiry.status || 'New Lead');
+      setConsultantVal(inquiry.assignedConsultant || 'Unassigned');
+      setConsultationDateVal(inquiry.consultationDate || '');
+    }
+  }, [inquiry]);
+
+  if (loading && !inquiry) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-12 text-center max-w-xl mx-auto my-12 shadow-sm space-y-4">
+      <div className="flex items-center justify-center p-16 text-slate-400 gap-2">
+        <RefreshCw className="w-5 h-5 animate-spin text-emerald-400" />
+        <span className="text-sm font-medium">Loading consultation lead details...</span>
+      </div>
+    );
+  }
+
+  if (!inquiry && !loading) {
+    return (
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-12 text-center max-w-xl mx-auto my-12 shadow-sm space-y-4">
         <AlertCircle className="w-12 h-12 text-rose-500 mx-auto" />
-        <h2 className="text-2xl font-bold text-gray-900" style={{ fontFamily: 'var(--font-playfair), serif' }}>
+        <h2
+          className="text-2xl font-bold text-slate-100"
+          style={{ fontFamily: 'var(--font-playfair), serif' }}
+        >
           Consultation Inquiry Not Found
         </h2>
-        <p className="text-sm text-gray-500">
-          The requested inquiry record ID <span className="font-mono text-gray-800">{inquiryId}</span> does not exist or has been deleted.
+        <p className="text-sm text-slate-400">
+          The requested inquiry record ID <span className="font-mono text-emerald-400">{inquiryId}</span> does not exist or has been removed.
         </p>
         <Link
           href="/dashboard/inquiries"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#07190e] text-white text-xs font-semibold rounded-lg hover:bg-[#11381e] transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg transition-colors"
         >
-          <ArrowLeft className="w-4 h-4" /> Return to Consultation Leads
+          <ArrowLeft className="w-4 h-4" /> Return to Inquiries
         </Link>
       </div>
     );
   }
 
-  const handleSaveModal = () => {
-    dispatch(
+  const handleSaveModal = async () => {
+    const id = inquiry.id || inquiry.customId || inquiry._id;
+    await dispatch(
       updateInquiryStatus({
-        id: inquiry.id,
+        id,
         status: statusVal,
         consultationDate: consultationDateVal,
-        note: statusNoteVal || `Status updated to ${statusVal}`
+        consultant: consultantVal,
+        note: statusNoteVal || `Status updated to ${statusVal}`,
       })
     );
+
     if (consultantVal !== inquiry.assignedConsultant) {
-      dispatch(
+      await dispatch(
         assignConsultant({
-          id: inquiry.id,
-          consultant: consultantVal
+          id,
+          consultant: consultantVal,
         })
       );
     }
-    setShowModal(false);
+    setShowManageModal(false);
   };
 
-  const handleAddNote = (e) => {
+  const handleAddNote = async (e) => {
     e.preventDefault();
     if (!newNoteText.trim()) return;
-    dispatch(
+    const id = inquiry.id || inquiry.customId || inquiry._id;
+    await dispatch(
       addInquiryNote({
-        id: inquiry.id,
+        id,
         text: newNoteText,
-        author: 'Admin'
+        author: 'Admin Consultant',
       })
     );
     setNewNoteText('');
@@ -106,19 +141,19 @@ function InquiryDetailContent() {
     switch (priority) {
       case 'VIP High':
         return (
-          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200">
-            <Crown className="w-3.5 h-3.5 text-rose-600 fill-rose-100" /> VIP High Priority
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-rose-950/60 text-rose-300 border border-rose-800/60">
+            <Crown className="w-3.5 h-3.5 text-rose-400 fill-rose-400/20" /> VIP High Priority
           </span>
         );
       case 'Medium':
         return (
-          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-amber-950/60 text-amber-300 border border-amber-800/60">
             Medium Priority
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-700 border border-gray-200">
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700/60">
             Standard Priority
           </span>
         );
@@ -128,40 +163,68 @@ function InquiryDetailContent() {
   const getStatusBadge = (status) => {
     switch (status) {
       case 'New Lead':
-        return <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200"><Sparkles className="w-3.5 h-3.5 text-blue-600" /> New Lead</span>;
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-blue-950/60 text-blue-300 border border-blue-800/60">
+            <Sparkles className="w-3.5 h-3.5 text-blue-400" /> New Lead
+          </span>
+        );
       case 'Contacted':
-        return <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200"><Phone className="w-3.5 h-3.5 text-sky-600" /> Contacted</span>;
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-cyan-950/60 text-cyan-300 border border-cyan-800/60">
+            <Phone className="w-3.5 h-3.5 text-cyan-400" /> Contacted
+          </span>
+        );
       case 'Consultation Scheduled':
-        return <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200"><Calendar className="w-3.5 h-3.5 text-amber-600" /> Scheduled</span>;
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-950/60 text-amber-300 border border-amber-800/60">
+            <Calendar className="w-3.5 h-3.5 text-amber-400" /> Scheduled
+          </span>
+        );
       case 'Proposal Sent':
-        return <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200"><Send className="w-3.5 h-3.5 text-indigo-600" /> Proposal Sent</span>;
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-purple-950/60 text-purple-300 border border-purple-800/60">
+            <Send className="w-3.5 h-3.5 text-purple-400" /> Proposal Sent
+          </span>
+        );
       case 'Contract Closed':
-        return <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Closed</span>;
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-800/60">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Closed
+          </span>
+        );
       default:
-        return <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-700">{status}</span>;
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300">
+            {status}
+          </span>
+        );
     }
   };
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className="space-y-6 pb-20">
+      {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <Link
             href="/dashboard/inquiries"
-            className="p-2 text-gray-500 hover:text-gray-900 hover:bg-white rounded-lg border border-gray-200 transition-colors shadow-xs"
+            className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg border border-slate-800 transition-colors shadow-xs"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-xs font-bold bg-[#07190e] text-white px-2.5 py-0.5 rounded">
-                {inquiry.id}
+              <span className="font-mono text-xs font-bold bg-slate-950 text-emerald-400 border border-slate-800 px-2.5 py-0.5 rounded">
+                {inquiry.id || inquiry.customId}
               </span>
-              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide">
                 {inquiry.submittedAt}
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#07190e] mt-1" style={{ fontFamily: 'var(--font-playfair), serif' }}>
+            <h1
+              className="text-xl sm:text-2xl font-bold text-slate-100 mt-1"
+              style={{ fontFamily: 'var(--font-playfair), serif' }}
+            >
               {inquiry.clientName}
             </h1>
           </div>
@@ -170,96 +233,112 @@ function InquiryDetailContent() {
         <div className="flex items-center flex-wrap gap-2">
           <a
             href={`tel:${inquiry.phone}`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 text-xs font-medium transition-colors shadow-xs"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-800 bg-slate-900 text-slate-200 hover:bg-slate-800 text-xs font-medium transition-colors shadow-xs"
           >
-            <Phone className="w-3.5 h-3.5 text-emerald-600" /> Call Client
+            <Phone className="w-3.5 h-3.5 text-emerald-400" /> Call Client
           </a>
-          <a
-            href={`mailto:${inquiry.email}`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 text-xs font-medium transition-colors shadow-xs"
-          >
-            <Mail className="w-3.5 h-3.5 text-blue-600" /> Email Client
-          </a>
+          {inquiry.email && (
+            <a
+              href={`mailto:${inquiry.email}`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-800 bg-slate-900 text-slate-200 hover:bg-slate-800 text-xs font-medium transition-colors shadow-xs"
+            >
+              <Mail className="w-3.5 h-3.5 text-blue-400" /> Email Client
+            </a>
+          )}
           <button
-            onClick={() => {
-              setStatusVal(inquiry.status);
-              setConsultantVal(inquiry.assignedConsultant || 'Unassigned');
-              setConsultationDateVal(inquiry.consultationDate || '');
-              setShowModal(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#07190e] text-white hover:bg-[#11381e] text-xs font-medium transition-colors shadow-xs"
+            onClick={() => setShowManageModal(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition-colors shadow-xs"
           >
             <RefreshCw className="w-3.5 h-3.5" /> Manage Lead
           </button>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm grid grid-cols-1 md:grid-cols-4 gap-6">
+      {/* 4 Metric Bar */}
+      <div className="bg-slate-900/90 rounded-2xl border border-slate-800 p-6 shadow-sm grid grid-cols-1 md:grid-cols-4 gap-6">
         <div>
-          <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Priority Ranking</span>
+          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Priority Ranking</span>
           <div className="mt-2">{getPriorityBadge(inquiry.priority)}</div>
         </div>
 
         <div>
-          <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Pipeline Status</span>
+          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Pipeline Status</span>
           <div className="mt-2">{getStatusBadge(inquiry.status)}</div>
         </div>
 
         <div>
-          <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Estimated Budget</span>
-          <h3 className="text-lg font-bold text-gray-900 mt-1 font-mono text-emerald-800">{inquiry.estimatedBudget}</h3>
-          <p className="text-xs text-gray-500 mt-0.5">{inquiry.serviceCategory}</p>
+          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Estimated Budget</span>
+          <h3 className="text-lg font-bold text-emerald-400 mt-1 font-mono">{inquiry.estimatedBudget}</h3>
+          <p className="text-xs text-slate-400 mt-0.5">{inquiry.serviceCategory}</p>
         </div>
 
         <div>
-          <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Site Consultation</span>
-          <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-            <Calendar className="w-4 h-4 text-amber-600" />
+          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Site Consultation</span>
+          <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-amber-400 font-mono">
+            <Calendar className="w-4 h-4 text-amber-400" />
             <span>{inquiry.consultationDate || 'Not Scheduled Yet'}</span>
           </div>
-          <p className="text-xs text-gray-500 mt-1">Consultant: {inquiry.assignedConsultant || 'Unassigned'}</p>
+          <p className="text-xs text-slate-400 mt-1">Consultant: {inquiry.assignedConsultant || 'Unassigned'}</p>
         </div>
       </div>
 
+      {/* Split Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column (8 cols) */}
         <div className="lg:col-span-8 space-y-6">
-          <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-3">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-lg font-bold text-gray-900" style={{ fontFamily: 'var(--font-playfair), serif' }}>
+          {/* Client Statement Card */}
+          <div className="bg-slate-900/90 rounded-2xl border border-slate-800 p-6 shadow-sm space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3
+                className="text-base font-bold text-slate-100"
+                style={{ fontFamily: 'var(--font-playfair), serif' }}
+              >
                 Client Project Scope Statement
               </h3>
-              <Sparkles className="w-4 h-4 text-amber-500" />
+              <Sparkles className="w-4 h-4 text-amber-400" />
             </div>
 
-            <div className="p-4 bg-emerald-50/50 rounded-xl border border-emerald-100 text-sm text-gray-800 leading-relaxed font-sans italic">
+            <div className="p-4 bg-slate-950/80 rounded-xl border border-slate-800/80 text-sm text-slate-300 leading-relaxed font-sans italic">
               "{inquiry.message}"
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
-            <h3 className="text-lg font-bold text-gray-900 border-b border-gray-100 pb-3" style={{ fontFamily: 'var(--font-playfair), serif' }}>
+          {/* Timeline & Action Log */}
+          <div className="bg-slate-900/90 rounded-2xl border border-slate-800 p-6 shadow-sm space-y-4">
+            <h3
+              className="text-base font-bold text-slate-100 border-b border-slate-800 pb-3"
+              style={{ fontFamily: 'var(--font-playfair), serif' }}
+            >
               Lead History & Action Log
             </h3>
 
-            <div className="relative pl-6 border-l-2 border-gray-200 space-y-6 my-4">
-              {inquiry.timeline?.map((event, idx) => (
-                <div key={idx} className="relative group">
-                  <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-[#07190e] border-2 border-white ring-2 ring-emerald-100"></div>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-gray-500 mb-1">
-                    <span className="font-bold text-gray-900 text-sm">{event.status}</span>
-                    <span className="font-mono text-gray-400">{event.date}</span>
+            {inquiry.timeline && inquiry.timeline.length > 0 ? (
+              <div className="relative pl-6 border-l-2 border-slate-800 space-y-6 my-4">
+                {inquiry.timeline.map((event, idx) => (
+                  <div key={idx} className="relative group">
+                    <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-slate-950 border-2 border-emerald-500 ring-2 ring-emerald-950"></div>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-400 mb-1">
+                      <span className="font-bold text-slate-200 text-sm">{event.status}</span>
+                      <span className="font-mono text-slate-500">{event.date}</span>
+                    </div>
+                    <p className="text-xs text-slate-300 bg-slate-950/80 p-3 rounded-lg border border-slate-800/80 mt-1">
+                      {event.note}
+                    </p>
                   </div>
-                  <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-lg border border-gray-100 mt-1">
-                    {event.note}
-                  </p>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 italic py-2">No historical log entries recorded yet.</p>
+            )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
-            <h3 className="text-lg font-bold text-gray-900 border-b border-gray-100 pb-3" style={{ fontFamily: 'var(--font-playfair), serif' }}>
-              Internal Team Consultation Notes
+          {/* Internal Team Consultation Notes */}
+          <div className="bg-slate-900/90 rounded-2xl border border-slate-800 p-6 shadow-sm space-y-4">
+            <h3
+              className="text-base font-bold text-slate-100 border-b border-slate-800 pb-3"
+              style={{ fontFamily: 'var(--font-playfair), serif' }}
+            >
+              Internal Consultation Notes
             </h3>
 
             <form onSubmit={handleAddNote} className="space-y-3">
@@ -267,14 +346,14 @@ function InquiryDetailContent() {
                 rows={3}
                 value={newNoteText}
                 onChange={(e) => setNewNoteText(e.target.value)}
-                placeholder="Log internal details regarding site access, engineering team readiness, or client preferences..."
-                className="w-full p-3 text-xs border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#07190e]"
+                placeholder="Log internal details regarding site access, engineering survey notes, or client budget discussions..."
+                className="w-full p-3 text-xs bg-slate-950 border border-slate-800 rounded-xl text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
               ></textarea>
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  disabled={!newNoteText.trim()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#07190e] text-white text-xs font-semibold rounded-lg hover:bg-[#11381e] disabled:opacity-50 transition-colors"
+                  disabled={!newNoteText.trim() || actionLoading}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" /> Post Consultation Note
                 </button>
@@ -282,103 +361,141 @@ function InquiryDetailContent() {
             </form>
 
             <div className="space-y-3 pt-2">
-              {inquiry.notes?.map((note) => (
-                <div key={note.id} className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100 space-y-1">
-                  <div className="flex items-center justify-between text-xs font-semibold text-emerald-900">
-                    <span className="flex items-center gap-1">
-                      <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
-                      {note.author}
-                    </span>
-                    <span className="text-emerald-700 font-mono text-[11px]">{note.date}</span>
+              {inquiry.notes && inquiry.notes.length > 0 ? (
+                inquiry.notes.map((note, index) => (
+                  <div
+                    key={note._id || index}
+                    className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 space-y-1"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-emerald-400">
+                      <span className="flex items-center gap-1">
+                        <UserCheck className="w-3.5 h-3.5 text-emerald-500" />
+                        {note.author || 'Admin'}
+                      </span>
+                      <span className="text-slate-500 font-mono text-[11px]">{note.date}</span>
+                    </div>
+                    <p className="text-xs text-slate-300">{note.text}</p>
                   </div>
-                  <p className="text-xs text-emerald-800">{note.text}</p>
-                </div>
-              ))}
+                ))
+              ) : (
+                <p className="text-xs text-slate-500 italic">No internal notes added for this lead.</p>
+              )}
             </div>
           </div>
         </div>
 
+        {/* Right Column (4 cols) */}
         <div className="lg:col-span-4 space-y-6">
-          <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-base font-bold text-gray-900" style={{ fontFamily: 'var(--font-playfair), serif' }}>
-                Client Details
+          {/* Client Details Card */}
+          <div className="bg-slate-900/90 rounded-2xl border border-slate-800 p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3
+                className="text-base font-bold text-slate-100"
+                style={{ fontFamily: 'var(--font-playfair), serif' }}
+              >
+                Client Dossier
               </h3>
-              <Building className="w-4 h-4 text-gray-400" />
+              <Building className="w-4 h-4 text-slate-400" />
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <span className="text-gray-400 block font-medium">Full Name / Account</span>
-                <span className="font-bold text-gray-900 text-sm">{inquiry.clientName}</span>
+                <span className="text-slate-500 block font-medium">Full Name / Account</span>
+                <span className="font-bold text-slate-100 text-sm">{inquiry.clientName}</span>
               </div>
 
               <div>
-                <span className="text-gray-400 block font-medium">Company / Entity</span>
-                <span className="font-semibold text-gray-800">{inquiry.company || 'Private Owner'}</span>
+                <span className="text-slate-500 block font-medium">Company / Entity</span>
+                <span className="font-medium text-slate-300">{inquiry.company || 'Private Owner'}</span>
               </div>
 
-              <div className="flex items-center gap-2 text-gray-700 pt-1">
-                <Mail className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                <a href={`mailto:${inquiry.email}`} className="text-blue-600 hover:underline line-clamp-1">{inquiry.email}</a>
-              </div>
+              {inquiry.email && (
+                <div className="flex items-center gap-2 text-slate-300 pt-1">
+                  <Mail className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <a href={`mailto:${inquiry.email}`} className="text-blue-400 hover:underline line-clamp-1">
+                    {inquiry.email}
+                  </a>
+                </div>
+              )}
 
-              <div className="flex items-center gap-2 text-gray-700">
-                <Phone className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+              <div className="flex items-center gap-2 text-slate-300">
+                <Phone className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 <span>{inquiry.phone}</span>
               </div>
 
-              <div className="pt-2 border-t border-gray-100">
-                <span className="text-gray-400 block font-medium mb-1">Site Location</span>
-                <div className="flex items-start gap-2 bg-gray-50 p-2.5 rounded-lg border border-gray-200 text-gray-800">
-                  <MapPin className="w-4 h-4 text-[#07190e] shrink-0 mt-0.5" />
+              <div className="pt-2 border-t border-slate-800">
+                <span className="text-slate-500 block font-medium mb-1">Site Location</span>
+                <div className="flex items-start gap-2 bg-slate-950 p-2.5 rounded-lg border border-slate-800 text-slate-200">
+                  <MapPin className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <div>
                     <div className="font-medium">{inquiry.location}</div>
-                    <div className="text-[11px] text-gray-500 mt-0.5">{inquiry.propertyType}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">{inquiry.propertyType}</div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-base font-bold text-gray-900" style={{ fontFamily: 'var(--font-playfair), serif' }}>
-                Assigned Senior Consultant
+          {/* Senior Consultant Card */}
+          <div className="bg-slate-900/90 rounded-2xl border border-slate-800 p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3
+                className="text-base font-bold text-slate-100"
+                style={{ fontFamily: 'var(--font-playfair), serif' }}
+              >
+                Lead Consultant
               </h3>
-              <Briefcase className="w-4 h-4 text-[#07190e]" />
+              <Briefcase className="w-4 h-4 text-emerald-400" />
             </div>
 
-            <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 flex items-center justify-between">
+            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between">
               <div>
-                <span className="text-[10px] text-gray-400 uppercase font-bold tracking-wider block">Lead Consultant</span>
-                <span className="font-bold text-gray-900 text-sm">{inquiry.assignedConsultant || 'Unassigned'}</span>
+                <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider block">
+                  Assigned Consultant
+                </span>
+                <span className="font-bold text-slate-100 text-sm">
+                  {inquiry.assignedConsultant || 'Unassigned'}
+                </span>
               </div>
-              <UserCheck className="w-5 h-5 text-emerald-700" />
+              <UserCheck className="w-5 h-5 text-emerald-400" />
             </div>
+
+            <button
+              onClick={() => setShowManageModal(true)}
+              className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium transition-colors"
+            >
+              Reassign or Reschedule
+            </button>
           </div>
         </div>
       </div>
 
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-lg font-bold text-gray-900" style={{ fontFamily: 'var(--font-playfair), serif' }}>
+      {/* Modal: Manage Consultation Lead */}
+      {showManageModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3
+                className="text-lg font-bold text-slate-100"
+                style={{ fontFamily: 'var(--font-playfair), serif' }}
+              >
                 Manage Consultation Lead
               </h3>
-              <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600">
+              <button
+                onClick={() => setShowManageModal(false)}
+                className="text-slate-400 hover:text-white transition-colors"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Status</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Status</label>
                 <select
                   value={statusVal}
                   onChange={(e) => setStatusVal(e.target.value)}
-                  className="w-full py-2 px-3 border border-gray-300 rounded-lg text-xs"
+                  className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200"
                 >
                   <option value="New Lead">New Lead</option>
                   <option value="Contacted">Contacted</option>
@@ -390,54 +507,60 @@ function InquiryDetailContent() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Consultant</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Consultant</label>
                 <select
                   value={consultantVal}
                   onChange={(e) => setConsultantVal(e.target.value)}
-                  className="w-full py-2 px-3 border border-gray-300 rounded-lg text-xs"
+                  className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200"
                 >
                   <option value="Unassigned">Unassigned</option>
                   <option value="Eng. Tariq Al-Mansoor">Eng. Tariq Al-Mansoor</option>
                   <option value="Sarah Jenkins">Sarah Jenkins</option>
                   <option value="Faisal Farooq">Faisal Farooq</option>
+                  <option value="Youssef El-Hassan">Youssef El-Hassan</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Consultation Date & Time</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Consultation Date & Time
+                </label>
                 <input
                   type="text"
                   value={consultationDateVal}
                   onChange={(e) => setConsultationDateVal(e.target.value)}
                   placeholder="e.g. 2025-02-28 11:00 AM"
-                  className="w-full py-2 px-3 border border-gray-300 rounded-lg text-xs"
+                  className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Log Note</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Status Note</label>
                 <textarea
                   rows={2}
                   value={statusNoteVal}
                   onChange={(e) => setStatusNoteVal(e.target.value)}
-                  placeholder="Optional status note..."
-                  className="w-full py-2 px-3 border border-gray-300 rounded-lg text-xs"
+                  placeholder="Optional log note regarding change..."
+                  className="w-full py-2 px-3 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200"
                 ></textarea>
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
               <button
-                onClick={() => setShowModal(false)}
-                className="px-4 py-2 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg"
+                type="button"
+                onClick={() => setShowManageModal(false)}
+                className="px-4 py-2 text-xs font-medium text-slate-400 hover:text-white border border-slate-800 rounded-lg"
               >
                 Cancel
               </button>
               <button
+                type="button"
+                disabled={actionLoading}
                 onClick={handleSaveModal}
-                className="px-4 py-2 text-xs font-medium text-white bg-[#07190e] hover:bg-[#11381e] rounded-lg"
+                className="px-4 py-2 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg disabled:opacity-50 transition-colors"
               >
-                Save Updates
+                {actionLoading ? 'Saving...' : 'Save Updates'}
               </button>
             </div>
           </div>
@@ -449,7 +572,14 @@ function InquiryDetailContent() {
 
 export default function InquiryDetailPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-xs text-gray-500 font-medium">Loading consultation lead details...</div>}>
+    <Suspense
+      fallback={
+        <div className="p-12 text-center text-xs text-slate-500 font-medium flex items-center justify-center gap-2">
+          <RefreshCw className="w-4 h-4 animate-spin text-emerald-400" />
+          <span>Loading consultation lead details...</span>
+        </div>
+      }
+    >
       <InquiryDetailContent />
     </Suspense>
   );

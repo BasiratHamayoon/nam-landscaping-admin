@@ -1,12 +1,11 @@
-import { createSlice } from "@reduxjs/toolkit"
+import { createSlice } from '@reduxjs/toolkit';
 
 const initialState = {
-  loading: true,
-  timeframe: "year",
+  timeframe: 'month',
   metricsByTimeframe: {
-    week: {},
-    month: {},
-    year: {},
+    week: null,
+    month: null,
+    year: null,
   },
   revenueChart: [],
   serviceBreakdown: [],
@@ -14,54 +13,111 @@ const initialState = {
   recentInquiries: [],
   notifications: [],
   unreadCount: 0,
+  unreadNotificationsCount: 0,
   sidebarBadges: {
-    products: "",
-    orders: "",
-    newInquiries: "",
+    products: '',
+    orders: '',
+    newInquiries: '',
   },
-  kpis: {},
-}
+  kpis: {
+    totalOrders: 0,
+    totalInquiries: 0,
+    activeOrdersCount: 0,
+  },
+  loading: false,
+  error: null,
+};
 
 const dashboardSlice = createSlice({
-  name: "dashboard",
+  name: 'dashboard',
   initialState,
   reducers: {
-    setDashboardLoading: (state, action) => {
-      state.loading = Boolean(action.payload)
-    },
-    setDashboardData: (state, action) => {
-      Object.assign(state, action.payload || {})
-      state.loading = false
-    },
     setTimeframe: (state, action) => {
-      state.timeframe = action.payload || "year"
+      state.timeframe = action.payload;
     },
-    markAllNotificationsRead: (state) => {
-      state.notifications.forEach((n) => {
-        n.read = true
-      })
-      state.unreadCount = 0
+    fetchDashboardStart: (state) => {
+      state.loading = true;
+      state.error = null;
     },
-    markInquiryRead: (state, action) => {
-      const id = action.payload
-      const target = state.recentInquiries.find((inq) => inq.id === id)
-      if (target && target.unread) {
-        target.unread = false
-        const current = parseInt(state.sidebarBadges.newInquiries, 10) || 0
-        state.sidebarBadges.newInquiries = current > 1 ? String(current - 1) : ""
+    fetchDashboardSuccess: (state, action) => {
+      state.loading = false;
+      const p = action.payload || {};
+      if (p.timeframe) state.timeframe = p.timeframe;
+      if (p.metricsByTimeframe) state.metricsByTimeframe = { ...state.metricsByTimeframe, ...p.metricsByTimeframe };
+      if (p.revenueChart) state.revenueChart = p.revenueChart;
+      if (p.serviceBreakdown) state.serviceBreakdown = p.serviceBreakdown;
+      if (p.recentOrders) state.recentOrders = p.recentOrders;
+      if (p.recentInquiries) state.recentInquiries = p.recentInquiries;
+      if (p.notifications) {
+        state.notifications = p.notifications;
+        state.unreadNotificationsCount = p.notifications.filter(
+          (n) => !n.isRead && !n.read
+        ).length;
       }
+      if (typeof p.unreadCount === 'number') state.unreadCount = p.unreadCount;
+      if (p.sidebarBadges) state.sidebarBadges = { ...state.sidebarBadges, ...p.sidebarBadges };
+      if (p.kpis) state.kpis = { ...state.kpis, ...p.kpis };
+      state.error = null;
+    },
+    fetchDashboardFailure: (state, action) => {
+      state.loading = false;
+      state.error = action.payload;
+    },
+    markInquiryReadSuccess: (state, action) => {
+      const id = action.payload;
+      state.recentInquiries = state.recentInquiries.map((inq) =>
+        inq.id === id ? { ...inq, unread: false } : inq
+      );
+      state.unreadCount = Math.max(0, state.unreadCount - 1);
+      const remaining = state.recentInquiries.filter((i) => i.unread).length;
+      state.sidebarBadges.newInquiries = remaining > 0 ? String(remaining) : '';
+    },
+    markAllNotificationsReadSuccess: (state) => {
+      state.notifications = (state.notifications || []).map((n) => ({
+        ...n,
+        isRead: true,
+        read: true,
+      }));
+      state.unreadNotificationsCount = 0;
+    },
+    markNotificationReadSuccess: (state, action) => {
+      const notifId = action.payload;
+      state.notifications = (state.notifications || []).map((n) =>
+        n._id === notifId || n.id === notifId ? { ...n, isRead: true, read: true } : n
+      );
+      state.unreadNotificationsCount = Math.max(0, (state.unreadNotificationsCount || 1) - 1);
+    },
+    fetchBadgesSuccess: (state, action) => {
+      state.sidebarBadges = { ...state.sidebarBadges, ...(action.payload || {}) };
     },
   },
-})
+});
 
 export const {
-  setDashboardLoading,
-  setDashboardData,
   setTimeframe,
-  markAllNotificationsRead,
-  markInquiryRead,
-} = dashboardSlice.actions
+  fetchDashboardStart,
+  fetchDashboardSuccess,
+  fetchDashboardFailure,
+  markInquiryReadSuccess,
+  markAllNotificationsReadSuccess,
+  markNotificationReadSuccess,
+  fetchBadgesSuccess,
+} = dashboardSlice.actions;
 
-export const selectDashboard = (state) => state.dashboard
+// Selectors
+export const selectDashboard = (state) =>
+  state.dashboard || state.dashboards || initialState;
 
-export default dashboardSlice.reducer
+export const selectSidebarBadges = (state) =>
+  state.dashboard?.sidebarBadges || initialState.sidebarBadges;
+
+export const selectDashboardLoading = (state) =>
+  state.dashboard?.loading || false;
+
+export const selectNotifications = (state) =>
+  state.dashboard?.notifications || [];
+
+export const selectUnreadNotificationsCount = (state) =>
+  state.dashboard?.unreadNotificationsCount || 0;
+
+export default dashboardSlice.reducer;

@@ -29,7 +29,7 @@ const navigation = [
   { name: "Plant Catalog & Store", href: "/dashboard/products", icon: Trees, badgeKey: "products" },
   { name: "Services & Pillars", href: "/dashboard/services", icon: Briefcase },
   { name: "Operational Sectors", href: "/dashboard/areas", icon: MapPin },
-  { name: "WhatsApp Enquiries", href: "/dashboard/whatsapp", icon: MessageSquare },
+  // { name: "WhatsApp Enquiries", href: "/dashboard/whatsapp", icon: MessageSquare },
   { name: "System Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
