@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { logoutAdmin } from "@/redux/actions/authActions";
 import { selectUser } from "@/redux/slices/authSlice";
-import { selectDashboard } from "@/redux/slices/dashboardSlice";
+import { selectSidebarBadges, selectDashboard } from "@/redux/slices/dashboardSlice";
 
 const navigation = [
   { name: "Executive Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -38,7 +38,11 @@ export default function AdminSidebar({ mobileOpen = false, onCloseMobile }) {
   const router = useRouter();
   const dispatch = useDispatch();
   const user = useSelector(selectUser);
-  const { sidebarBadges } = useSelector(selectDashboard);
+
+  // Safe fallback-proof selector for sidebar badges
+  const sidebarBadgesState = useSelector(selectSidebarBadges);
+  const dashboardData = useSelector(selectDashboard);
+  const sidebarBadges = sidebarBadgesState || dashboardData?.sidebarBadges || {};
 
   // Close mobile drawer on route navigation
   useEffect(() => {

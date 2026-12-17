@@ -1,157 +1,184 @@
-// components/layout/AdminHeader.jsx
-"use client";
+'use client'
 
-import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useDispatch, useSelector } from "react-redux";
+import React, { useState } from 'react'
+import Link from 'next/link'
+import { useDispatch, useSelector } from 'react-redux'
 import {
+  Menu,
   Bell,
   CheckCheck,
-  Settings,
+  User,
   LogOut,
-  Menu,
+  Sparkles,
   ExternalLink,
-} from "lucide-react";
-import { logoutAdmin } from "@/redux/actions/authActions";
-import { selectUser } from "@/redux/slices/authSlice";
-import { selectDashboard } from "@/redux/slices/dashboardSlice";
-import { markAllNotificationsRead } from "@/redux/actions/dashboardActions";
+  ChevronDown
+} from 'lucide-react'
+
+import { logoutAdmin } from '@/redux/actions/authActions'
+import { selectUser } from '@/redux/slices/authSlice'
+import {
+  selectDashboard,
+  selectNotifications,
+  selectUnreadNotificationsCount
+} from '@/redux/slices/dashboardSlice'
+import { markAllNotificationsRead } from '@/redux/actions/dashboardActions'
 
 export default function AdminHeader({ onOpenSidebar }) {
-  const router = useRouter();
-  const dispatch = useDispatch();
-  const user = useSelector(selectUser);
-  const { notifications, unreadCount } = useSelector(selectDashboard);
+  const dispatch = useDispatch()
+  const user = useSelector(selectUser)
+  const dashboard = useSelector(selectDashboard)
+  const notifications = useSelector(selectNotifications)
+  const unreadCount = useSelector(selectUnreadNotificationsCount)
 
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false)
 
-  const handleLogout = async () => {
-    await dispatch(logoutAdmin());
-    router.replace("/login");
-  };
+  const handleMarkAllRead = () => {
+    dispatch(markAllNotificationsRead())
+  }
+
+  const handleLogout = () => {
+    dispatch(logoutAdmin())
+  }
 
   return (
-    <header className="sticky top-0 z-40 flex h-20 items-center justify-between border-b border-slate-800 bg-slate-950/90 px-4 sm:px-6 lg:px-8 backdrop-blur-md">
-      {/* Left: Burger Button on mobile & Executive Title */}
-      <div className="flex items-center gap-3">
-        {/* Burger Button - visible on mobile/tablet (< lg) */}
-        <button
-          type="button"
-          onClick={onOpenSidebar}
-          className="flex lg:hidden items-center justify-center p-2 rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 transition"
-          aria-label="Open Navigation Menu"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse hidden sm:inline-block" />
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono hidden sm:inline-block">
-            The Maple Landscaping LLC
-          </span>
-        </div>
-      </div>
-
-      {/* Right: Live Site Link, Notifications, Profile Dropdown */}
-      <div className="flex items-center gap-3">
-        {/* Live Site Quick Link */}
-        <a
-          href="http://localhost:3000"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-800 bg-slate-900 text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition"
-        >
-          <ExternalLink className="h-3.5 w-3.5 text-emerald-400" />
-          <span>Live Site</span>
-        </a>
-
-        {/* Notifications */}
-        <div className="relative">
+    <header className="sticky top-0 z-40 bg-slate-950/80 backdrop-blur-md border-b border-slate-800 text-slate-100">
+      <div className="flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
+        {/* Left: Mobile Burger Menu Icon & Brand Subtitle */}
+        <div className="flex items-center gap-3">
           <button
-            onClick={() => setShowNotifications(!showNotifications)}
-            className="relative rounded-xl border border-slate-800 bg-slate-900/90 p-2 text-slate-300 hover:border-slate-700 hover:text-white transition"
+            type="button"
+            onClick={onOpenSidebar}
+            className="lg:hidden p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-900 rounded-lg transition-colors"
+            aria-label="Open sidebar"
           >
-            <Bell className="h-4 w-4" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-[9px] font-bold text-white shadow">
-                {unreadCount}
-              </span>
-            )}
+            <Menu className="w-5 h-5" />
           </button>
 
-          {showNotifications && (
-            <div className="absolute right-0 mt-3 w-80 sm:w-96 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-2xl z-50">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-                <span className="text-xs font-bold uppercase tracking-wider text-white">
-                  Notifications
-                </span>
-                <button
-                  onClick={() => dispatch(markAllNotificationsRead())}
-                  className="flex items-center gap-1 text-[11px] font-medium text-emerald-400 hover:underline"
+          <div className="hidden sm:flex items-center gap-2">
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+              <Sparkles className="w-3 h-3" /> Live Operations
+            </span>
+          </div>
+        </div>
+
+        {/* Right Actions: Notifications & Admin Profile */}
+        <div className="flex items-center gap-3">
+          {/* Notifications Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => {
+                setNotificationsOpen(!notificationsOpen)
+                setUserDropdownOpen(false)
+              }}
+              className="p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-900 rounded-lg transition-colors relative"
+              title="Notifications"
+            >
+              <Bell className="w-5 h-5" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              )}
+            </button>
+
+            {notificationsOpen && (
+              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl py-2 z-50">
+                <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-100">Notifications</span>
+                    {unreadCount > 0 && (
+                      <span className="px-1.5 py-0.2 text-[10px] font-semibold rounded bg-emerald-500/20 text-emerald-400">
+                        {unreadCount} new
+                      </span>
+                    )}
+                  </div>
+                  {unreadCount > 0 && (
+                    <button
+                      onClick={handleMarkAllRead}
+                      className="text-[11px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1 font-medium transition-colors"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5" /> Mark all read
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/60">
+                  {notifications.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-slate-400">
+                      No new operational alerts.
+                    </div>
+                  ) : (
+                    notifications.map((item, idx) => (
+                      <div
+                        key={item._id || idx}
+                        className={`p-3 text-xs transition-colors ${
+                          item.isRead ? 'bg-slate-900 text-slate-400' : 'bg-slate-950/60 text-slate-200'
+                        }`}
+                      >
+                        <p className="font-medium text-slate-100 mb-0.5">{item.title || 'System Notification'}</p>
+                        <p className="text-slate-400 text-[11px] leading-relaxed">{item.message}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* User Profile Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => {
+                setUserDropdownOpen(!userDropdownOpen)
+                setNotificationsOpen(false)
+              }}
+              className="flex items-center gap-2 p-1.5 hover:bg-slate-900 rounded-lg transition-colors border border-transparent hover:border-slate-800"
+            >
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 font-bold text-xs">
+                {user?.name ? user.name.charAt(0).toUpperCase() : 'M'}
+              </div>
+              <div className="hidden md:block text-left">
+                <div className="text-xs font-semibold text-slate-200 leading-tight">
+                  {user?.name || 'Administrator'}
+                </div>
+                <div className="text-[10px] text-slate-400 leading-tight">The Maple Landscaping</div>
+              </div>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden md:block" />
+            </button>
+
+            {userDropdownOpen && (
+              <div className="absolute right-0 mt-2 w-52 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl py-1 z-50 text-xs">
+                <div className="px-3 py-2 border-b border-slate-800 text-slate-400">
+                  Signed in as <strong className="text-slate-200 block truncate">{user?.email || 'admin@themaple.ae'}</strong>
+                </div>
+                <Link
+                  href="/dashboard/settings"
+                  onClick={() => setUserDropdownOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 text-slate-300 hover:text-slate-100 hover:bg-slate-800/60 transition-colors"
                 >
-                  <CheckCheck className="h-3 w-3" /> Mark all read
+                  <User className="w-3.5 h-3.5" /> System Settings
+                </Link>
+                <a
+                  href="/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-between px-3 py-2 text-slate-300 hover:text-slate-100 hover:bg-slate-800/60 transition-colors"
+                >
+                  <span className="flex items-center gap-2">
+                    <ExternalLink className="w-3.5 h-3.5" /> Public Site
+                  </span>
+                </a>
+                <div className="my-1 border-t border-slate-800"></div>
+                <button
+                  onClick={handleLogout}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors text-left font-medium"
+                >
+                  <LogOut className="w-3.5 h-3.5" /> Sign Out
                 </button>
               </div>
-
-              <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/60 py-2">
-                {notifications && notifications.length > 0 ? (
-                  notifications.map((n, i) => (
-                    <div key={n._id || i} className="py-2.5 px-1 hover:bg-slate-800/40 rounded-lg transition">
-                      <p className="text-xs font-semibold text-slate-200">{n.title}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">
-                        {n.desc || n.message}
-                      </p>
-                    </div>
-                  ))
-                ) : (
-                  <p className="py-6 text-center text-xs text-slate-500">
-                    No active executive alerts
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Profile Avatar / Menu */}
-        <div className="relative">
-          <button
-            onClick={() => setShowProfileMenu(!showProfileMenu)}
-            className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1.5 hover:border-slate-700 transition"
-          >
-            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
-              {user?.name ? user.name[0].toUpperCase() : "A"}
-            </div>
-            <span className="hidden sm:inline text-xs font-semibold text-slate-200">
-              {user?.name?.split(" ")[0] || "Executive"}
-            </span>
-          </button>
-
-          {showProfileMenu && (
-            <div className="absolute right-0 mt-3 w-48 rounded-xl border border-slate-800 bg-slate-900 py-1.5 shadow-2xl z-50">
-              <div className="px-3 py-2 border-b border-slate-800">
-                <p className="text-xs font-semibold text-white truncate">{user?.name}</p>
-                <p className="text-[10px] text-emerald-400 truncate">{user?.email}</p>
-              </div>
-              <Link
-                href="/dashboard/settings"
-                onClick={() => setShowProfileMenu(false)}
-                className="flex items-center gap-2 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 transition"
-              >
-                <Settings className="h-3.5 w-3.5" /> Workspace Settings
-              </Link>
-              <button
-                onClick={handleLogout}
-                className="flex w-full items-center gap-2 px-3 py-2 text-xs text-rose-400 hover:bg-rose-500/10 transition"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Sign Out
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </header>
-  );
+  )
 }
