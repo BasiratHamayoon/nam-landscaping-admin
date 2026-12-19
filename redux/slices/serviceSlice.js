@@ -101,6 +101,20 @@ const serviceSlice = createSlice({
       state.loading = false;
       state.actionLoading = false;
     },
+    pillarUpdatedSuccess: (state, action) => {
+      const updated = action.payload;
+      if (updated) {
+        const id = updated._id || updated.id;
+        const index = state.pillars.findIndex(
+          (p) => (p._id || p.id) === id
+        );
+        if (index !== -1) {
+          state.pillars[index] = { ...state.pillars[index], ...updated };
+        }
+      }
+      state.loading = false;
+      state.actionLoading = false;
+    },
     pillarDeletedSuccess: (state, action) => {
       state.pillars = state.pillars.filter(
         (p) => (p._id || p.id) !== action.payload
@@ -124,6 +138,7 @@ export const {
   serviceDeletedSuccess,
   fetchPillarsSuccess,
   pillarCreatedSuccess,
+  pillarUpdatedSuccess,
   pillarDeletedSuccess,
 } = serviceSlice.actions;
 
@@ -135,5 +150,21 @@ export const updateServiceSuccess = serviceUpdatedSuccess;
 export const deleteServiceSuccess = serviceDeletedSuccess;
 export const getPillarsSuccess = fetchPillarsSuccess;
 export const setPillars = fetchPillarsSuccess;
+
+// Selectors
+export const selectServices = (state) =>
+  state.services?.services || state.service?.services || [];
+export const selectPillars = (state) =>
+  state.services?.pillars || state.service?.pillars || [];
+export const selectCurrentService = (state) =>
+  state.services?.currentService || state.service?.currentService || null;
+export const selectServicesLoading = (state) =>
+  state.services?.loading || state.service?.loading || false;
+export const selectServiceActionLoading = (state) =>
+  state.services?.actionLoading || state.service?.actionLoading || false;
+export const selectServicesError = (state) =>
+  state.services?.error || state.service?.error || null;
+export const selectTotalServices = (state) =>
+  state.services?.totalServices || state.service?.totalServices || 0;
 
 export default serviceSlice.reducer;

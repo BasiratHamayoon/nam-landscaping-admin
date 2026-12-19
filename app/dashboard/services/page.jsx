@@ -1,919 +1,680 @@
-"use client";
+'use client'
 
-import React, { useEffect, useState, useMemo, useRef } from "react";
-import Link from "next/link";
-import { useDispatch, useSelector } from "react-redux";
+import React, { useState, useEffect, useMemo, useRef } from 'react'
+import Link from 'next/link'
+import { useDispatch, useSelector } from 'react-redux'
 import {
-  fetchServices,
-  fetchPillars,
-  createPillar,
-  deleteService,
-  toggleServiceStatus,
-} from "@/redux/actions/serviceActions";
+  fetchServicesAction,
+  fetchPillarsAction,
+  deleteServiceAction,
+  deletePillarAction,
+  createPillarAction,
+} from '@/redux/actions/serviceActions'
 import {
+  Briefcase,
   Layers,
   Plus,
+  RotateCw,
   Search,
   Filter,
-  RefreshCw,
   MoreVertical,
-  Pencil,
+  Edit,
   Trash2,
   CheckCircle2,
+  AlertCircle,
   Clock,
   ShieldCheck,
-  AlertCircle,
-  Eye,
-  EyeOff,
-  LayoutGrid,
-  List,
-  SlidersHorizontal,
-  Sparkles,
   DollarSign,
-  Briefcase,
+  Grid,
+  List as ListIcon,
+  Sparkles,
+  ChevronRight,
+  Eye,
   X,
-  FolderPlus,
-} from "lucide-react";
+  Building2,
+  Trees,
+} from 'lucide-react'
+
+// Safe Currency Formatter
+const formatAED = (amount) => {
+  const num = Number(amount) || 0
+  return new Intl.NumberFormat('en-AE', {
+    style: 'currency',
+    currency: 'AED',
+    maximumFractionDigits: 0,
+  }).format(num)
+}
+
+// Universal Service Image Resolver (Handles Base64, coverImage, image, gallery arrays)
+const getServiceImage = (item) => {
+  if (!item) return ''
+  return (
+    item.coverImage ||
+    item.image ||
+    item.thumbnail ||
+    (Array.isArray(item.galleryImages) && item.galleryImages[0]) ||
+    (Array.isArray(item.images) && item.images[0]) ||
+    ''
+  )
+}
 
 export default function ServicesPage() {
-  const dispatch = useDispatch();
+  const dispatch = useDispatch()
+
+  // Tab State: "services" or "pillars"
+  const [activeTab, setActiveTab] = useState('services')
+  const [viewMode, setViewMode] = useState('table') // "table" | "grid"
+  const [searchQuery, setSearchQuery] = useState('')
+  const [pillarFilter, setPillarFilter] = useState('All')
+  const [statusFilter, setStatusFilter] = useState('All')
+
+  // Dropdown Menu State
+  const [activeMenuId, setActiveMenuId] = useState(null)
+  const menuRef = useRef(null)
+
+  // Notification Toast State
+  const [notification, setNotification] = useState({ type: null, message: '' })
+
+  // Quick Pillar Modal
+  const [showPillarModal, setShowPillarModal] = useState(false)
+  const [newPillarName, setNewPillarName] = useState('')
+  const [newPillarDesc, setNewPillarDesc] = useState('')
+  const [creatingPillar, setCreatingPillar] = useState(false)
+
+  // Redux State
+  const servicesState = useSelector((state) => state.services || state.service || {})
   const {
     services = [],
     pillars = [],
     loading = false,
     actionLoading = false,
-    error = null,
-  } = useSelector((state) => state.services || state.service || {});
+  } = servicesState
 
-  // Layout View State
-  const [viewMode, setViewMode] = useState("table");
-
-  // Filter States
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedPillar, setSelectedPillar] = useState("all");
-  const [selectedStatus, setSelectedStatus] = useState("all");
-  const [sortBy, setSortBy] = useState("default");
-
-  // Interaction States
-  const [activeMenuId, setActiveMenuId] = useState(null);
-  const [deleteModal, setDeleteModal] = useState({ isOpen: false, service: null });
-  const [isPillarModalOpen, setIsPillarModalOpen] = useState(false);
-  const [pillarFormData, setPillarFormData] = useState({
-    title: "",
-    description: "",
-    icon: "",
-  });
-  const [toastMessage, setToastMessage] = useState(null);
-
-  const menuRef = useRef(null);
-
-  // Close open dropdowns on outside click
+  // Close dropdown on outside click
   useEffect(() => {
-    const handleOutsideClick = (e) => {
+    const handleClickOutside = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
-        setActiveMenuId(null);
+        setActiveMenuId(null)
       }
-    };
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, []);
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
 
-  // Restore preferred view mode
+  // Initial Fetch
   useEffect(() => {
-    const saved = localStorage.getItem("maple_services_view_mode");
-    if (saved === "grid" || saved === "table") {
-      setViewMode(saved);
-    }
-    loadData();
-  }, [dispatch]);
+    dispatch(fetchServicesAction())
+    dispatch(fetchPillarsAction())
+  }, [dispatch])
 
-  const handleViewModeChange = (mode) => {
-    setViewMode(mode);
-    localStorage.setItem("maple_services_view_mode", mode);
-  };
+  const handleRefresh = () => {
+    dispatch(fetchServicesAction())
+    dispatch(fetchPillarsAction())
+  }
 
-  const loadData = () => {
-    dispatch(fetchServices());
-    dispatch(fetchPillars());
-  };
+  // Filtered Services List
+  const filteredServices = useMemo(() => {
+    if (!Array.isArray(services)) return []
+    return services.filter((s) => {
+      const title = (s.title || s.name || '').toLowerCase()
+      const desc = (s.description || '').toLowerCase()
+      const query = searchQuery.toLowerCase()
+      const matchesSearch = title.includes(query) || desc.includes(query)
 
-  const showToast = (msg, type = "success") => {
-    setToastMessage({ text: msg, type });
-    setTimeout(() => setToastMessage(null), 4000);
-  };
+      const sPillarId = s.pillar?._id || s.pillar || s.pillarId || ''
+      const matchesPillar =
+        pillarFilter === 'All' ||
+        sPillarId === pillarFilter ||
+        (s.pillar?.name && s.pillar.name === pillarFilter)
 
-  // Toggle Status Handler
-  const handleToggleStatus = async (id, currentStatus) => {
+      const sStatus = (s.status || (s.isActive ? 'active' : 'draft')).toLowerCase()
+      const matchesStatus =
+        statusFilter === 'All' || sStatus === statusFilter.toLowerCase()
+
+      return matchesSearch && matchesPillar && matchesStatus
+    })
+  }, [services, searchQuery, pillarFilter, statusFilter])
+
+  // Filtered Pillars List
+  const filteredPillars = useMemo(() => {
+    if (!Array.isArray(pillars)) return []
+    return pillars.filter((p) => {
+      const name = (p.name || p.title || '').toLowerCase()
+      const desc = (p.description || '').toLowerCase()
+      const query = searchQuery.toLowerCase()
+      return name.includes(query) || desc.includes(query)
+    })
+  }, [pillars, searchQuery])
+
+  // Delete Handlers
+  const handleDeleteService = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this service package?')) return
     try {
-      await dispatch(toggleServiceStatus(id, currentStatus));
-      showToast("Service status updated successfully!");
+      await dispatch(deleteServiceAction(id))
+      setNotification({ type: 'success', message: 'Service package removed successfully.' })
+      setTimeout(() => setNotification({ type: null, message: '' }), 3000)
     } catch (err) {
-      showToast(err.message || "Failed to update status", "error");
+      setNotification({ type: 'error', message: err.message || 'Failed to delete service.' })
     }
-  };
+    setActiveMenuId(null)
+  }
 
-  // Delete Package Handler
-  const handleDeleteConfirm = async () => {
-    if (!deleteModal.service) return;
-    const targetId = deleteModal.service.id || deleteModal.service._id;
+  const handleDeletePillar = async (id) => {
+    if (!window.confirm('Delete this service pillar? Services linked to it may be affected.')) return
     try {
-      await dispatch(deleteService(targetId));
-      setDeleteModal({ isOpen: false, service: null });
-      showToast("Service package deleted successfully!");
+      await dispatch(deletePillarAction(id))
+      setNotification({ type: 'success', message: 'Service pillar deleted.' })
+      setTimeout(() => setNotification({ type: null, message: '' }), 3000)
     } catch (err) {
-      showToast(err.message || "Failed to delete service", "error");
+      setNotification({ type: 'error', message: err.message || 'Failed to delete pillar.' })
     }
-  };
+    setActiveMenuId(null)
+  }
 
-  // Create Pillar Handler
-  const handleCreatePillarSubmit = async (e) => {
-    e.preventDefault();
-    if (!pillarFormData.title.trim()) {
-      alert("Please enter a pillar name.");
-      return;
-    }
-
+  // Create Pillar Submit
+  const handleQuickPillarCreate = async (e) => {
+    e.preventDefault()
+    if (!newPillarName.trim()) return
+    setCreatingPillar(true)
     try {
       await dispatch(
-        createPillar({
-          title: pillarFormData.title.trim(),
-          name: pillarFormData.title.trim(),
-          description: pillarFormData.description.trim(),
-          icon: pillarFormData.icon.trim() || "Layers",
+        createPillarAction({
+          name: newPillarName.trim(),
+          description: newPillarDesc.trim(),
         })
-      );
-      setIsPillarModalOpen(false);
-      setPillarFormData({ title: "", description: "", icon: "" });
-      showToast("New Service Pillar created successfully!");
-      dispatch(fetchPillars());
+      )
+      setShowPillarModal(false)
+      setNewPillarName('')
+      setNewPillarDesc('')
+      setNotification({ type: 'success', message: 'Service pillar created successfully!' })
+      setTimeout(() => setNotification({ type: null, message: '' }), 3000)
     } catch (err) {
-      showToast(err.message || "Failed to create pillar", "error");
+      setNotification({ type: 'error', message: err.message || 'Failed to create pillar.' })
+    } finally {
+      setCreatingPillar(false)
     }
-  };
-
-  // Filtered & Sorted Services
-  const filteredServices = useMemo(() => {
-    let result = Array.isArray(services) ? [...services] : [];
-
-    if (searchTerm.trim()) {
-      const term = searchTerm.toLowerCase();
-      result = result.filter(
-        (s) =>
-          (s.title || s.name || "").toLowerCase().includes(term) ||
-          (s.subtitle || s.tagline || "").toLowerCase().includes(term) ||
-          (s.description || "").toLowerCase().includes(term)
-      );
-    }
-
-    if (selectedPillar !== "all") {
-      result = result.filter(
-        (s) =>
-          s.pillar === selectedPillar ||
-          s.pillarId === selectedPillar ||
-          s.pillarSlug === selectedPillar ||
-          s.category === selectedPillar
-      );
-    }
-
-    if (selectedStatus !== "all") {
-      result = result.filter((s) => {
-        const itemStatus = (s.status || (s.isActive ? "active" : "draft")).toLowerCase();
-        return itemStatus === selectedStatus.toLowerCase();
-      });
-    }
-
-    if (sortBy === "price-asc") {
-      result.sort((a, b) => (a.price || a.startingPrice || 0) - (b.price || b.startingPrice || 0));
-    } else if (sortBy === "price-desc") {
-      result.sort((a, b) => (b.price || b.startingPrice || 0) - (a.price || a.startingPrice || 0));
-    } else if (sortBy === "name-asc") {
-      result.sort((a, b) => (a.title || a.name || "").localeCompare(b.title || b.name || ""));
-    }
-
-    return result;
-  }, [services, searchTerm, selectedPillar, selectedStatus, sortBy]);
-
-  // Pillar Lookup Helper
-  const getPillarLabel = (service) => {
-    const pId = service.pillar || service.pillarId || service.category;
-    const match = pillars.find((p) => (p._id || p.id) === pId || p.slug === pId);
-    return match ? match.title || match.name : service.parentName || "Landscape Care";
-  };
+  }
 
   return (
-    <div className="space-y-6 pb-24" ref={menuRef}>
+    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 lg:p-8">
       {/* Toast Notification */}
-      {toastMessage && (
+      {notification.message && (
         <div
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-2xl border text-sm font-medium transition-all duration-300 animate-in fade-in slide-in-from-bottom-5 ${
-            toastMessage.type === "error"
-              ? "bg-rose-950/95 border-rose-800 text-rose-200 shadow-rose-950/50"
-              : "bg-slate-900/95 border-emerald-500/50 text-emerald-300 shadow-emerald-950/50"
+          className={`fixed top-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-xl border shadow-2xl backdrop-blur-md transition-all ${
+            notification.type === 'success'
+              ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200'
+              : 'bg-rose-950/90 border-rose-500/40 text-rose-200'
           }`}
         >
-          {toastMessage.type === "error" ? (
-            <AlertCircle size={18} className="text-rose-400 shrink-0" />
+          {notification.type === 'success' ? (
+            <CheckCircle2 className="text-emerald-400 w-5 h-5 flex-shrink-0" />
           ) : (
-            <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
+            <AlertCircle className="text-rose-400 w-5 h-5 flex-shrink-0" />
           )}
-          <span>{toastMessage.text}</span>
+          <span className="text-sm font-medium">{notification.message}</span>
           <button
-            onClick={() => setToastMessage(null)}
+            onClick={() => setNotification({ type: null, message: '' })}
             className="ml-2 text-slate-400 hover:text-slate-100"
           >
-            <X size={14} />
+            <X size={16} />
           </button>
         </div>
       )}
 
-      {/* Top Header Controls Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-slate-950 p-6 rounded-2xl border border-slate-800">
+      {/* Top Header & Primary Controls */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider mb-1">
-            <Layers size={14} />
-            <span>Service Catalog Architecture</span>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-100">
+              Services & Pillars
+            </h1>
+            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <Sparkles className="w-3 h-3" /> Core Offerings
+            </span>
           </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Services & Packages</h1>
-          <p className="text-slate-400 text-sm mt-0.5">
-            Manage landscaping specifications, pillar domains, and service deliverables.
+          <p className="text-sm text-slate-400 mt-1">
+            The Maple Landscaping LLC • Architecture, Custom Pools, Hardscaping & Flora Services
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Table / Grid Switcher */}
-          <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 p-1 rounded-xl">
-            <button
-              onClick={() => handleViewModeChange("table")}
-              title="Table View"
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                viewMode === "table"
-                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
-              }`}
-            >
-              <List size={14} />
-              <span className="hidden sm:inline">Table</span>
-            </button>
-            <button
-              onClick={() => handleViewModeChange("grid")}
-              title="Grid View"
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                viewMode === "grid"
-                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-950/40"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
-              }`}
-            >
-              <LayoutGrid size={14} />
-              <span className="hidden sm:inline">Grid</span>
-            </button>
-          </div>
-
-          {/* Refresh Catalog */}
-          <button
-            onClick={loadData}
-            disabled={loading}
-            title="Refresh Catalog"
-            className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition disabled:opacity-50"
-          >
-            <RefreshCw size={16} className={loading ? "animate-spin text-emerald-400" : ""} />
-          </button>
-
-          {/* Add Pillar Button */}
-          <button
-            onClick={() => setIsPillarModalOpen(true)}
-            className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-emerald-500/50 text-slate-200 hover:text-emerald-400 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-sm transition active:scale-[0.98]"
-          >
-            <FolderPlus size={15} className="text-emerald-400" />
-            <span>Add Pillar</span>
-          </button>
-
-          {/* Add Package Button */}
-          <Link
-            href="/dashboard/services/new"
-            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg shadow-emerald-950/40 transition active:scale-[0.98]"
-          >
-            <Plus size={15} />
-            <span>Add Package</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* Metric Quick Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Total Packages</p>
-            <p className="text-xl font-bold text-white mt-1">{services.length}</p>
-          </div>
-          <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            <Layers size={18} />
-          </div>
-        </div>
-
-        <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Live / Active</p>
-            <p className="text-xl font-bold text-emerald-400 mt-1">
-              {
-                services.filter(
-                  (s) => (s.status || "").toLowerCase() === "active" || Boolean(s.isActive)
-                ).length
-              }
-            </p>
-          </div>
-          <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            <CheckCircle2 size={18} />
-          </div>
-        </div>
-
-        <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Draft / Pending</p>
-            <p className="text-xl font-bold text-amber-400 mt-1">
-              {
-                services.filter(
-                  (s) => (s.status || "").toLowerCase() === "draft" && !Boolean(s.isActive)
-                ).length
-              }
-            </p>
-          </div>
-          <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
-            <Clock size={18} />
-          </div>
-        </div>
-
-        <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Pillars & Domains</p>
-            <p className="text-xl font-bold text-cyan-400 mt-1">{pillars.length || 0}</p>
-          </div>
-          <div className="p-2.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-            <Briefcase size={18} />
-          </div>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Search Box */}
-          <div className="relative">
-            <Search
-              size={15}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
-            />
-            <input
-              type="text"
-              placeholder="Search packages, keywords..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
-            />
-            {searchTerm && (
+        {/* Action Controls */}
+        <div className="flex items-center gap-3">
+          {/* Table / Grid Switcher (Services tab only) */}
+          {activeTab === 'services' && (
+            <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-1">
               <button
-                onClick={() => setSearchTerm("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                onClick={() => setViewMode('table')}
+                className={`p-1.5 rounded-md transition-colors ${
+                  viewMode === 'table' ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Table View"
               >
-                <X size={13} />
+                <ListIcon className="w-4 h-4" />
               </button>
-            )}
-          </div>
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`p-1.5 rounded-md transition-colors ${
+                  viewMode === 'grid' ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Grid View"
+              >
+                <Grid className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
-          {/* Pillar Selector */}
-          <div className="relative">
-            <Filter
-              size={15}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
-            />
-            <select
-              value={selectedPillar}
-              onChange={(e) => setSelectedPillar(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 transition appearance-none cursor-pointer"
+          {/* Icon-Only Refresh */}
+          <button
+            onClick={handleRefresh}
+            title="Refresh Data"
+            disabled={loading}
+            className="p-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-slate-100 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+          >
+            <RotateCw className={`w-4 h-4 ${loading ? 'animate-spin text-emerald-400' : ''}`} />
+          </button>
+
+          {/* Primary Action Button */}
+          {activeTab === 'services' ? (
+            <Link
+              href="/dashboard/services/new"
+              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow-lg shadow-emerald-950/40 transition-colors"
             >
-              <option value="all">All Service Pillars ({pillars.length})</option>
+              <Plus className="w-4 h-4" />
+              <span>Create Service</span>
+            </Link>
+          ) : (
+            <button
+              onClick={() => setShowPillarModal(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow-lg shadow-emerald-950/40 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Pillar</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Tabs Navigation (Services vs Pillars) */}
+      <div className="flex items-center gap-2 border-b border-slate-800 pb-4 mb-6">
+        <button
+          onClick={() => setActiveTab('services')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'services'
+              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+          }`}
+        >
+          <Briefcase className="w-4 h-4" />
+          <span>Service Packages ({services.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('pillars')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'pillars'
+              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>Service Pillars ({pillars.length})</span>
+        </button>
+      </div>
+
+      {/* Search & Filter Bar */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6 bg-slate-900/60 p-3 rounded-xl border border-slate-800/80">
+        <div className="relative w-full sm:w-80">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={activeTab === 'services' ? 'Search service packages...' : 'Search pillars...'}
+            className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
+          />
+        </div>
+
+        {activeTab === 'services' && (
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+            {/* Pillar Filter */}
+            <select
+              value={pillarFilter}
+              onChange={(e) => setPillarFilter(e.target.value)}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-emerald-500 transition"
+            >
+              <option value="All">All Pillars</option>
               {pillars.map((p) => (
-                <option key={p._id || p.id || p.slug} value={p._id || p.id || p.slug}>
-                  {p.title || p.name}
+                <option key={p._id || p.id} value={p._id || p.id}>
+                  {p.name || p.title}
                 </option>
               ))}
             </select>
-          </div>
 
-          {/* Status Filter */}
-          <div className="relative">
-            <SlidersHorizontal
-              size={15}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
-            />
+            {/* Status Filter */}
             <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 transition appearance-none cursor-pointer"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-emerald-500 transition"
             >
-              <option value="all">All Publishing Statuses</option>
-              <option value="active">Active / Live</option>
-              <option value="draft">Draft / Offline</option>
+              <option value="All">All Status</option>
+              <option value="active">Active</option>
+              <option value="draft">Draft</option>
             </select>
           </div>
-
-          {/* Sort By */}
-          <div className="relative">
-            <DollarSign
-              size={15}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
-            />
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 transition appearance-none cursor-pointer"
-            >
-              <option value="default">Default Sorting</option>
-              <option value="price-asc">Price: Low to High</option>
-              <option value="price-desc">Price: High to Low</option>
-              <option value="name-asc">Title: A-Z</option>
-            </select>
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Main Content Area */}
-      {loading && services.length === 0 ? (
-        <div className="bg-slate-950 border border-slate-800 rounded-2xl p-16 text-center">
-          <RefreshCw size={28} className="animate-spin text-emerald-400 mx-auto mb-3" />
-          <p className="text-white font-medium text-sm">Loading service packages...</p>
-          <p className="text-slate-500 text-xs mt-1">
-            Synchronizing catalog with The Maple Landscaping backend
-          </p>
-        </div>
-      ) : error && services.length === 0 ? (
-        <div className="bg-slate-950 border border-rose-900/50 rounded-2xl p-12 text-center">
-          <AlertCircle size={32} className="text-rose-400 mx-auto mb-3" />
-          <h3 className="text-white font-semibold text-base">Failed to Synchronize Services</h3>
-          <p className="text-slate-400 text-xs mt-1 max-w-md mx-auto">{error}</p>
-          <button
-            onClick={loadData}
-            className="mt-4 px-4 py-2 bg-slate-900 border border-slate-700 hover:border-slate-500 text-white rounded-xl text-xs font-medium transition"
-          >
-            Retry Connection
-          </button>
-        </div>
-      ) : filteredServices.length === 0 ? (
-        <div className="bg-slate-950 border border-slate-800 rounded-2xl p-16 text-center">
-          <Layers size={36} className="text-slate-600 mx-auto mb-3" />
-          <h3 className="text-white font-semibold text-base">No Service Packages Found</h3>
-          <p className="text-slate-400 text-xs mt-1 max-w-md mx-auto">
-            No service specifications match your filter criteria. Try clearing search keywords or
-            add a new service package.
-          </p>
-          <div className="flex items-center justify-center gap-3 mt-4">
-            {(searchTerm || selectedPillar !== "all" || selectedStatus !== "all") && (
-              <button
-                onClick={() => {
-                  setSearchTerm("");
-                  setSelectedPillar("all");
-                  setSelectedStatus("all");
-                }}
-                className="px-4 py-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-xl text-xs font-medium transition"
-              >
-                Clear Filters
-              </button>
-            )}
-            <Link
-              href="/dashboard/services/new"
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-medium transition"
-            >
-              Create First Package
-            </Link>
-          </div>
-        </div>
-      ) : viewMode === "table" ? (
-        /* TABLE VIEW */
-        <div className="bg-slate-950 border border-slate-800 rounded-2xl pb-36 min-h-[440px]">
-          <div className="overflow-x-auto min-h-[380px]">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-slate-800 bg-slate-900/60 text-slate-400 font-semibold tracking-wider uppercase text-[11px]">
-                  <th className="py-4 px-5">Service / Package</th>
-                  <th className="py-4 px-5">Pillar Domain</th>
-                  <th className="py-4 px-5">Starting Price</th>
-                  <th className="py-4 px-5">Duration & Warranty</th>
-                  <th className="py-4 px-5">Status</th>
-                  <th className="py-4 px-5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60 text-slate-300">
-                {filteredServices.map((service, index) => {
-                  const sId = service.id || service._id;
-                  const displayImage =
-                    service.coverImage ||
-                    service.image ||
-                    (Array.isArray(service.galleryImages) && service.galleryImages[0]) ||
-                    "";
-                  const isBottomRow =
-                    index >= filteredServices.length - 2 && filteredServices.length > 2;
-
-                  return (
-                    <tr
-                      key={sId || index}
-                      className="hover:bg-slate-900/40 transition-colors group"
-                    >
-                      {/* Title & Image */}
-                      <td className="py-3.5 px-5">
-                        <div className="flex items-center gap-3.5">
-                          <div className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden shrink-0 flex items-center justify-center">
-                            {displayImage ? (
-                              <img
-                                src={displayImage}
-                                alt={service.title || service.name}
-                                className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                                onError={(e) => {
-                                  e.target.style.display = "none";
-                                }}
-                              />
-                            ) : (
-                              <Sparkles size={18} className="text-emerald-500/70" />
-                            )}
-                          </div>
-                          <div>
-                            <Link
-                              href={`/dashboard/services/${sId}`}
-                              className="font-semibold text-white hover:text-emerald-400 transition text-sm leading-snug line-clamp-1"
-                            >
-                              {service.title || service.name || "Untitled Package"}
-                            </Link>
-                            <p className="text-slate-400 text-xs line-clamp-1 mt-0.5">
-                              {service.subtitle ||
-                                service.tagline ||
-                                service.description ||
-                                "No description available"}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Pillar Domain */}
-                      <td className="py-3.5 px-5">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 font-medium text-[11px]">
-                          <Briefcase size={12} className="text-emerald-400 shrink-0" />
-                          <span className="truncate max-w-[140px]">{getPillarLabel(service)}</span>
-                        </span>
-                      </td>
-
-                      {/* Price */}
-                      <td className="py-3.5 px-5">
-                        <div className="font-semibold text-white text-sm">
-                          AED {Number(service.price || service.startingPrice || 0).toLocaleString()}
-                        </div>
-                        <span className="text-[10px] text-slate-500 uppercase tracking-wider font-medium">
-                          Starting Base
-                        </span>
-                      </td>
-
-                      {/* Duration & Warranty */}
-                      <td className="py-3.5 px-5">
-                        <div className="flex flex-col gap-0.5 text-xs">
-                          <span className="flex items-center gap-1.5 text-slate-300">
-                            <Clock size={12} className="text-cyan-400 shrink-0" />
-                            <span>{service.duration || "On Assessment"}</span>
-                          </span>
-                          <span className="flex items-center gap-1.5 text-slate-400 text-[11px]">
-                            <ShieldCheck size={12} className="text-emerald-400 shrink-0" />
-                            <span>{service.warranty || "Standard Guarantee"}</span>
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-3.5 px-5">
-                        {service.isActive || (service.status || "").toLowerCase() === "active" ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 text-[11px] font-medium">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                            Active
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/60 text-slate-400 text-[11px] font-medium">
-                            <span className="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
-                            Draft
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Actions Column */}
-                      <td className="py-3.5 px-5 text-right relative">
-                        <div className="relative inline-block text-left">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveMenuId(activeMenuId === sId ? null : sId);
-                            }}
-                            className={`p-2 rounded-lg border transition ${
-                              activeMenuId === sId
-                                ? "bg-slate-800 border-slate-700 text-white"
-                                : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800"
-                            }`}
-                            title="Package Options"
-                          >
-                            <MoreVertical size={14} />
-                          </button>
-
-                          {/* Actions Dropdown Menu */}
-                          {activeMenuId === sId && (
-                            <div
-                              className={`absolute right-0 w-48 bg-slate-900 border border-slate-700/80 rounded-xl shadow-2xl py-1 z-50 text-left backdrop-blur-md animate-in fade-in ${
-                                isBottomRow
-                                  ? "bottom-full mb-2 origin-bottom-right"
-                                  : "top-full mt-2 origin-top-right"
-                              }`}
-                            >
-                              <Link
-                                href={`/dashboard/services/${sId}`}
-                                onClick={() => setActiveMenuId(null)}
-                                className="flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium text-slate-300 hover:text-emerald-400 hover:bg-slate-800/90 transition"
-                              >
-                                <Pencil size={13} className="text-emerald-400" />
-                                <span>Edit Specifications</span>
-                              </Link>
-
-                              <button
-                                onClick={() => {
-                                  handleToggleStatus(sId, service.status || (service.isActive ? "active" : "draft"));
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium text-slate-300 hover:text-cyan-400 hover:bg-slate-800/90 transition text-left"
-                              >
-                                {service.isActive || (service.status || "").toLowerCase() === "active" ? (
-                                  <>
-                                    <EyeOff size={13} className="text-amber-400" />
-                                    <span>Set to Draft</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Eye size={13} className="text-emerald-400" />
-                                    <span>Publish Live</span>
-                                  </>
-                                )}
-                              </button>
-
-                              <div className="border-t border-slate-800 my-1"></div>
-                              <button
-                                onClick={() => {
-                                  setDeleteModal({ isOpen: true, service });
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 transition text-left"
-                              >
-                                <Trash2 size={13} className="text-rose-400" />
-                                <span>Delete Package</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
+      {/* Content Section */}
+      {activeTab === 'services' ? (
+        viewMode === 'table' ? (
+          /* Table View with Robust Image Cell */
+          <div className="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden shadow-sm pb-36">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-slate-300">
+                <thead className="bg-slate-950/60 text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th className="py-3.5 px-4">Service & Pillar</th>
+                    <th className="py-3.5 px-4">Starting Price</th>
+                    <th className="py-3.5 px-4">Execution Time</th>
+                    <th className="py-3.5 px-4">Warranty</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80 font-normal text-xs">
+                  {filteredServices.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-slate-500">
+                        No service packages found.
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : (
-        /* GRID VIEW */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredServices.map((service, index) => {
-            const sId = service.id || service._id;
-            const displayImage =
-              service.coverImage ||
-              service.image ||
-              (Array.isArray(service.galleryImages) && service.galleryImages[0]) ||
-              "";
-
-            return (
-              <div
-                key={sId || index}
-                className="bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden hover:border-slate-700 transition flex flex-col group"
-              >
-                {/* Image Cover */}
-                <div className="relative h-44 bg-slate-900 border-b border-slate-800 overflow-hidden">
-                  {displayImage ? (
-                    <img
-                      src={displayImage}
-                      alt={service.title || service.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-                      onError={(e) => {
-                        e.target.style.display = "none";
-                      }}
-                    />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-slate-600 gap-2">
-                      <Sparkles size={24} className="text-emerald-500/50" />
-                      <span className="text-xs">No Cover Image</span>
-                    </div>
-                  )}
+                    filteredServices.map((service, index) => {
+                      const imgUrl = getServiceImage(service)
+                      const isBottomRow = index >= filteredServices.length - 2
+                      const isMenuOpen = activeMenuId === service._id
 
-                  {/* Badges on Cover */}
-                  <div className="absolute top-3 left-3 flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-950/80 backdrop-blur-md border border-slate-800 text-slate-200 text-[11px] font-medium">
-                      {getPillarLabel(service)}
+                      return (
+                        <tr
+                          key={service._id}
+                          className="hover:bg-slate-800/40 transition-colors"
+                        >
+                          {/* Image + Title */}
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-11 h-11 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0 flex items-center justify-center relative">
+                                {imgUrl ? (
+                                  <img
+                                    src={imgUrl}
+                                    alt={service.title || service.name}
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = 'none'
+                                    }}
+                                  />
+                                ) : (
+                                  <span className="text-sm font-bold text-emerald-400">
+                                    {(service.title || service.name || 'S').charAt(0).toUpperCase()}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-slate-100 truncate">
+                                  {service.title || service.name}
+                                </p>
+                                <p className="text-[11px] text-slate-400 truncate">
+                                  {service.pillar?.name || service.pillarName || service.pillar || 'General Architectural'}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Price */}
+                          <td className="py-3.5 px-4 font-semibold text-slate-100">
+                            {formatAED(service.price ?? service.startingPrice ?? 0)}
+                          </td>
+
+                          {/* Duration */}
+                          <td className="py-3.5 px-4 text-slate-300">
+                            <div className="flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{service.duration || 'On Assessment'}</span>
+                            </div>
+                          </td>
+
+                          {/* Warranty */}
+                          <td className="py-3.5 px-4 text-slate-300">
+                            <div className="flex items-center gap-1.5">
+                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                              <span className="truncate max-w-[140px]">
+                                {service.warranty || 'Standard Guarantee'}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Status */}
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                (service.status || '').toLowerCase() === 'active' || service.isActive
+                                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                  : 'bg-slate-800 text-slate-400 border-slate-700'
+                              }`}
+                            >
+                              {(service.status || (service.isActive ? 'Active' : 'Draft'))}
+                            </span>
+                          </td>
+
+                          {/* Anti-Clipping 3-Dots Dropdown Menu */}
+                          <td className="py-3.5 px-4 text-right relative">
+                            <button
+                              onClick={() => setActiveMenuId(isMenuOpen ? null : service._id)}
+                              className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-lg transition-colors"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+
+                            {isMenuOpen && (
+                              <div
+                                ref={menuRef}
+                                className={`absolute right-4 w-40 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl py-1 z-50 text-xs ${
+                                  isBottomRow ? 'bottom-full mb-2' : 'top-full mt-2'
+                                }`}
+                              >
+                                <Link
+                                  href={`/dashboard/services/edit/${service._id}`}
+                                  className="flex items-center gap-2 px-3 py-2 text-slate-300 hover:text-slate-100 hover:bg-slate-800 transition-colors"
+                                >
+                                  <Edit className="w-3.5 h-3.5" /> Edit Package
+                                </Link>
+                                <button
+                                  onClick={() => handleDeleteService(service._id)}
+                                  className="w-full flex items-center gap-2 px-3 py-2 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors text-left"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Delete Package
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          /* Grid View with Big Cover Image */
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredServices.map((service) => {
+              const imgUrl = getServiceImage(service)
+              return (
+                <div
+                  key={service._id}
+                  className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-slate-700 transition flex flex-col justify-between"
+                >
+                  <div className="relative h-48 w-full bg-slate-950 flex items-center justify-center overflow-hidden">
+                    {imgUrl ? (
+                      <img
+                        src={imgUrl}
+                        alt={service.title || service.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-slate-600">
+                        <Briefcase className="w-10 h-10 mb-2" />
+                        <span className="text-xs">No Cover Image</span>
+                      </div>
+                    )}
+                    <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-950/80 text-emerald-400 border border-slate-800 backdrop-blur-md">
+                      {service.pillar?.name || service.pillar || 'Landscaping'}
                     </span>
                   </div>
 
-                  <div className="absolute top-3 right-3 flex items-center gap-1.5">
-                    {service.isActive || (service.status || "").toLowerCase() === "active" ? (
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-950/90 border border-emerald-700/80 text-emerald-300 text-[10px] font-semibold tracking-wide uppercase shadow-lg">
-                        Active
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-1 rounded-full bg-slate-950/90 border border-slate-700 text-slate-400 text-[10px] font-semibold tracking-wide uppercase shadow-lg">
-                        Draft
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Card Body */}
-                <div className="p-5 flex-1 flex flex-col justify-between">
-                  <div>
-                    <h3 className="font-bold text-white text-base group-hover:text-emerald-400 transition line-clamp-1">
-                      {service.title || service.name}
-                    </h3>
-                    <p className="text-slate-400 text-xs mt-1 line-clamp-2">
-                      {service.subtitle ||
-                        service.tagline ||
-                        service.description ||
-                        "Standard landscaping specification package."}
-                    </p>
-
-                    <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-slate-800/80 text-xs">
-                      <div className="flex items-center gap-1.5 text-slate-400">
-                        <Clock size={13} className="text-cyan-400 shrink-0" />
-                        <span className="truncate">{service.duration || "On Assessment"}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-slate-400">
-                        <ShieldCheck size={13} className="text-emerald-400 shrink-0" />
-                        <span className="truncate">{service.warranty || "Standard Guarantee"}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 pt-4 border-t border-slate-800 flex items-center justify-between">
+                  <div className="p-5 flex-1 flex flex-col justify-between">
                     <div>
-                      <span className="text-[10px] text-slate-500 uppercase font-semibold tracking-wider block">
-                        Starting From
-                      </span>
-                      <span className="text-base font-bold text-emerald-400">
-                        AED {Number(service.price || service.startingPrice || 0).toLocaleString()}
-                      </span>
+                      <h3 className="text-base font-bold text-slate-100 line-clamp-1">
+                        {service.title || service.name}
+                      </h3>
+                      <p className="text-xs text-slate-400 mt-1 line-clamp-2">
+                        {service.subtitle || service.description || 'Turnkey architectural execution.'}
+                      </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() =>
-                          handleToggleStatus(sId, service.status || (service.isActive ? "active" : "draft"))
-                        }
-                        title={service.isActive ? "Set to Draft" : "Publish Live"}
-                        className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 transition"
-                      >
-                        {service.isActive ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
+                    <div className="mt-4 pt-4 border-t border-slate-800/80 flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400">Starting From</span>
+                        <p className="text-sm font-bold text-emerald-400">
+                          {formatAED(service.price ?? service.startingPrice ?? 0)}
+                        </p>
+                      </div>
 
-                      <Link
-                        href={`/dashboard/services/${sId}`}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800 text-slate-200 hover:text-emerald-400 text-xs font-medium transition"
-                      >
-                        <Pencil size={13} />
-                        <span>Edit</span>
-                      </Link>
-
-                      <button
-                        onClick={() => setDeleteModal({ isOpen: true, service })}
-                        className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 transition"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <Link
+                          href={`/dashboard/services/edit/${service._id}`}
+                          className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition"
+                          title="Edit Service"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                        </Link>
+                        <button
+                          onClick={() => handleDeleteService(service._id)}
+                          className="p-2 bg-rose-950/60 hover:bg-rose-900 border border-rose-800/60 text-rose-300 rounded-lg transition"
+                          title="Delete Service"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
+              )
+            })}
+          </div>
+        )
+      ) : (
+        /* Pillars Master List Tab */
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredPillars.map((pillar) => (
+            <div
+              key={pillar._id}
+              className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-sm hover:border-slate-700 transition flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+                    <Layers className="w-5 h-5" />
+                  </div>
+                  <button
+                    onClick={() => handleDeletePillar(pillar._id)}
+                    className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg transition"
+                    title="Delete Pillar"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <h3 className="text-base font-bold text-slate-100">{pillar.name || pillar.title}</h3>
+                <p className="text-xs text-slate-400 mt-1.5 line-clamp-3">
+                  {pillar.description || 'Service domain category covering turnkey landscape architecture.'}
+                </p>
               </div>
-            );
-          })}
+
+              <div className="mt-5 pt-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+                <span>Associated Domain</span>
+                <span className="text-emerald-400 font-semibold">Active Pillar</span>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
-      {/* CREATE NEW PILLAR MODAL */}
-      {isPillarModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-slate-950 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                  <FolderPlus size={18} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">Create Service Pillar</h3>
-                  <p className="text-[11px] text-slate-400">Add a high-level service domain category</p>
-                </div>
-              </div>
+      {/* Quick Pillar Creation Modal */}
+      {showPillarModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
+              <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                <Layers className="text-emerald-400" size={18} />
+                <span>Create Service Pillar</span>
+              </h3>
               <button
-                onClick={() => setIsPillarModalOpen(false)}
-                className="text-slate-400 hover:text-white transition"
+                onClick={() => setShowPillarModal(false)}
+                className="text-slate-400 hover:text-slate-100"
               >
-                <X size={16} />
+                <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleCreatePillarSubmit} className="space-y-4 mt-5">
+            <form onSubmit={handleQuickPillarCreate} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Pillar Name <span className="text-rose-500">*</span>
+                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                  Pillar Name <span className="text-rose-400">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g., Hardscaping & Masonry"
-                  value={pillarFormData.title}
-                  onChange={(e) =>
-                    setPillarFormData({ ...pillarFormData, title: e.target.value })
-                  }
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
+                  value={newPillarName}
+                  onChange={(e) => setNewPillarName(e.target.value)}
+                  placeholder="e.g. Swimming Pools & Aquatic Architecture"
+                  className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 text-sm focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Description / Domain Scope
+                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                  Description
                 </label>
                 <textarea
-                  rows={3}
-                  placeholder="e.g., Structural stone pathways, retaining walls, interlocking tiles, and boundary works."
-                  value={pillarFormData.description}
-                  onChange={(e) =>
-                    setPillarFormData({ ...pillarFormData, description: e.target.value })
-                  }
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition resize-none"
+                  rows={2}
+                  value={newPillarDesc}
+                  onChange={(e) => setNewPillarDesc(e.target.value)}
+                  placeholder="Infinity pools, jacuzzi spas, water features..."
+                  className="w-full px-4 py-2 bg-slate-950 border border-slate-800 rounded-xl text-slate-200 text-sm focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+              <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setIsPillarModalOpen(false)}
-                  disabled={actionLoading}
-                  className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium transition"
+                  onClick={() => setShowPillarModal(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 text-sm"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={actionLoading}
-                  className="flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-lg shadow-emerald-950/40 transition disabled:opacity-50"
+                  disabled={creatingPillar}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition disabled:opacity-50"
                 >
-                  {actionLoading && <RefreshCw size={13} className="animate-spin" />}
-                  <span>Create Pillar</span>
+                  {creatingPillar ? 'Creating...' : 'Save Pillar'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-
-      {/* Delete Confirmation Modal */}
-      {deleteModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-slate-950 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95">
-            <div className="w-12 h-12 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mb-4">
-              <Trash2 size={22} />
-            </div>
-            <h3 className="text-lg font-bold text-white">Delete Service Package?</h3>
-            <p className="text-slate-400 text-xs mt-2 leading-relaxed">
-              Are you sure you want to delete{" "}
-              <span className="text-white font-semibold">
-                "{deleteModal.service?.title || deleteModal.service?.name}"
-              </span>
-              ? This action will permanently remove the package specifications from the catalog.
-            </p>
-
-            <div className="flex items-center justify-end gap-3 mt-6">
-              <button
-                type="button"
-                onClick={() => setDeleteModal({ isOpen: false, service: null })}
-                disabled={actionLoading}
-                className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-medium transition disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteConfirm}
-                disabled={actionLoading}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium shadow-lg shadow-rose-950/50 transition disabled:opacity-50"
-              >
-                {actionLoading && <RefreshCw size={13} className="animate-spin" />}
-                <span>Delete Package</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
-  );
+  )
 }
