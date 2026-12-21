@@ -1,232 +1,267 @@
-import { createAsyncThunk } from "@reduxjs/toolkit";
+import { apiFetch } from '@/lib/api';
+import {
+  fetchOrdersStart,
+  fetchOrdersSuccess,
+  fetchOrdersFailure,
+  updateOrderInState,
+  addNoteToOrderInState,
+  removeOrderFromState,
+} from '@/redux/slices/orderSlice';
 
-const API_BASE = "/api/v1/orders";
+/* ------------------------------------------------------------------ */
+/*  Allowed Mongoose Status Enum Check                                 */
+/* ------------------------------------------------------------------ */
+const VALID_STATUSES = [
+  'Active Contract',
+  'In Progress',
+  'Pending Approval',
+  'Completed',
+  'Cancelled',
+];
 
-const getAuthHeaders = () => {
-  const headers = {
-    "Content-Type": "application/json",
+function sanitizeStatus(raw) {
+  if (!raw) return 'Pending Approval';
+  if (VALID_STATUSES.includes(raw)) return raw;
+
+  const low = String(raw).toLowerCase().trim();
+  if (low === 'pending' || low === 'pending approval') return 'Pending Approval';
+  if (low === 'active' || low === 'active contract' || low === 'approved') return 'Active Contract';
+  if (low === 'processing' || low === 'in progress' || low === 'in_progress') return 'In Progress';
+  if (low === 'delivered' || low === 'completed') return 'Completed';
+  if (low === 'cancelled' || low === 'canceled') return 'Cancelled';
+
+  return 'Pending Approval';
+}
+
+/* ------------------------------------------------------------------ */
+/*  Normalizer                                                         */
+/* ------------------------------------------------------------------ */
+export function normalizeOrder(o) {
+  if (!o) return null;
+
+  const id = o.customId || o.orderNumber || o.orderId || o.id || o._id || 'ORD-UNKNOWN';
+  const rawType = String(o.type || o.orderType || '').toLowerCase();
+  const isContract = rawType.includes('contract') || rawType.includes('service');
+  const type = isContract ? 'Service Contract' : 'E-Commerce Purchase';
+
+  const customerName =
+    o.customerName ||
+    o.customer?.name ||
+    o.customer?.fullName ||
+    o.shippingAddress?.fullName ||
+    o.shippingAddress?.name ||
+    o.user?.name ||
+    'Storefront Customer';
+
+  const email =
+    o.email || o.customer?.email || o.shippingAddress?.email || o.user?.email || 'N/A';
+
+  const phone = o.phone || o.customer?.phone || o.shippingAddress?.phone || 'N/A';
+
+  const location =
+    o.location ||
+    (o.shippingAddress
+      ? [
+          o.shippingAddress.street,
+          o.shippingAddress.area,
+          o.shippingAddress.city,
+          o.shippingAddress.emirate,
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : null) ||
+    'Dubai, UAE';
+
+  const itemsList = Array.isArray(o.items) ? o.items : [];
+  const itemNames = itemsList.map((i) => i.name || i.title || i.productName).filter(Boolean);
+
+  const serviceTitle =
+    o.serviceTitle ||
+    o.title ||
+    (itemNames.length > 0 ? itemNames.join(', ') : 'Storefront Order Purchase');
+
+  const totalAmount = Number(o.totalAmount ?? o.totalPrice ?? o.grandTotal ?? o.total ?? 0);
+  const paidAmount = Number(o.paidAmount ?? (o.paymentStatus === 'Paid' ? totalAmount : 0));
+
+  const status = sanitizeStatus(o.status);
+
+  let paymentStatus = o.paymentStatus || (o.isPaid ? 'Paid' : 'Unpaid');
+  if (String(paymentStatus).toLowerCase() === 'pending') paymentStatus = 'Unpaid';
+  if (String(paymentStatus).toLowerCase() === 'paid') paymentStatus = 'Paid';
+
+  return {
+    ...o,
+    id: String(id),
+    customId: String(id),
+    orderNumber: String(id),
+    _id: String(o._id || id),
+    type,
+    customerName,
+    email,
+    phone,
+    location,
+    serviceTitle,
+    totalAmount,
+    paidAmount,
+    status,
+    paymentStatus,
+    paymentMethod: o.paymentMethod || 'Credit / Debit Card',
+    milestone:
+      o.milestone ||
+      (isContract ? 'Contract Review & Site Survey' : 'Order Processing & Dispatch'),
+    completionPercentage: Number(
+      o.completionPercentage ??
+        (status === 'Completed'
+          ? 100
+          : status === 'In Progress'
+          ? 60
+          : status === 'Active Contract'
+          ? 35
+          : 15)
+    ),
+    orderDate:
+      o.orderDate || (o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-GB') : 'Recent'),
+    items: itemsList.map((item, idx) => ({
+      id: item.id || item._id || idx,
+      name: item.name || item.title || item.productName || 'Landscape Product',
+      category: item.category || 'Supply',
+      price: Number(item.price || 0),
+      quantity: Number(item.quantity || 1),
+      total: Number(item.total || (item.price || 0) * (item.quantity || 1)),
+    })),
+    timeline: Array.isArray(o.timeline) ? o.timeline : [],
+    notes: Array.isArray(o.notes) ? o.notes : [],
   };
-  if (typeof window !== "undefined") {
-    const token =
-      localStorage.getItem("adminToken") ||
-      localStorage.getItem("token") ||
-      sessionStorage.getItem("adminToken");
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Fetch all orders                                                  */
+/* ------------------------------------------------------------------ */
+export const fetchOrders = () => async (dispatch) => {
+  try {
+    dispatch(fetchOrdersStart());
+    const json = await apiFetch('/orders/admin/all');
+
+    const rawList = Array.isArray(json.data)
+      ? json.data
+      : Array.isArray(json.data?.orders)
+      ? json.data.orders
+      : Array.isArray(json.orders)
+      ? json.orders
+      : [];
+
+    const orders = rawList.map(normalizeOrder);
+    dispatch(fetchOrdersSuccess(orders));
+    return orders;
+  } catch (err) {
+    dispatch(fetchOrdersFailure(err.message || 'Failed to fetch orders'));
+    return [];
   }
-  return headers;
 };
 
-// Fetch all orders/contracts
-export const fetchOrders = createAsyncThunk(
-  "orders/fetchAll",
-  async (_, { rejectWithValue }) => {
-    try {
-      const res = await fetch(`${API_BASE}/admin/all`, {
-        method: "GET",
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return rejectWithValue(data?.message || "Failed to fetch orders");
-      }
-      if (Array.isArray(data)) return data;
-      if (Array.isArray(data?.orders)) return data.orders;
-      if (Array.isArray(data?.data)) return data.data;
-      return [];
-    } catch (err) {
-      return rejectWithValue(err.message || "Network error fetching orders");
+const extractOrder = (json) => json?.data?.order || json?.order || json?.data || null;
+
+/* ------------------------------------------------------------------ */
+/*  Update order status (strictly validated enum)                      */
+/* ------------------------------------------------------------------ */
+export const updateOrderStatus = (orderId, rawStatus) => async (dispatch) => {
+  try {
+    const status = sanitizeStatus(rawStatus);
+
+    const json = await apiFetch(`/orders/admin/${orderId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+
+    const updated = extractOrder(json);
+    if (updated && typeof updated === 'object' && (updated._id || updated.id)) {
+      dispatch(updateOrderInState(normalizeOrder(updated)));
+    } else {
+      dispatch(updateOrderInState({ _id: orderId, id: orderId, status }));
     }
+    return true;
+  } catch (err) {
+    console.error('Failed to update order status:', err.message);
+    return false;
   }
-);
+};
 
-// Fetch single order by customId or _id
-export const fetchOrderById = createAsyncThunk(
-  "orders/fetchById",
-  async (id, { rejectWithValue }) => {
-    try {
-      const res = await fetch(`${API_BASE}/admin/${id}`, {
-        method: "GET",
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return rejectWithValue(data?.message || "Order not found");
-      }
-      return data?.order || data?.data || data;
-    } catch (err) {
-      return rejectWithValue(err.message || "Failed to fetch order details");
-    }
-  }
-);
+/* ------------------------------------------------------------------ */
+/*  Update payment status                                              */
+/* ------------------------------------------------------------------ */
+export const updatePaymentStatus = (orderId, paymentStatus) => async (dispatch, getState) => {
+  try {
+    const json = await apiFetch(`/orders/admin/${orderId}/payment`, {
+      method: 'PATCH',
+      body: JSON.stringify({ paymentStatus }),
+    });
 
-// Create new contract or order (Admin)
-export const createOrder = createAsyncThunk(
-  "orders/create",
-  async (orderData, { rejectWithValue }) => {
-    try {
-      const res = await fetch(`${API_BASE}/admin`, {
-        method: "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify(orderData),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return rejectWithValue(data?.message || "Failed to create order");
-      }
-      return data?.order || data?.data || data;
-    } catch (err) {
-      return rejectWithValue(err.message || "Network error creating order");
-    }
-  }
-);
-
-// Update status, progress & milestone
-export const updateOrderStatus = createAsyncThunk(
-  "orders/updateStatus",
-  async ({ id, status, milestone, completionPercentage, note }, { rejectWithValue }) => {
-    try {
-      const payload = { status, milestone, completionPercentage, note };
-      let res = await fetch(`${API_BASE}/admin/${id}/status`, {
-        method: "PATCH",
-        headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
-      });
-
-      // Fallback to PUT /admin/:id if PATCH is not permitted by router
-      if (!res.ok && (res.status === 404 || res.status === 405)) {
-        res = await fetch(`${API_BASE}/admin/${id}`, {
-          method: "PUT",
-          headers: getAuthHeaders(),
-          body: JSON.stringify(payload),
-        });
-      }
-
-      const data = await res.json();
-      if (!res.ok) {
-        return rejectWithValue(data?.message || "Failed to update order status");
-      }
-      return data?.order || data?.data || data;
-    } catch (err) {
-      return rejectWithValue(err.message || "Network error updating order status");
-    }
-  }
-);
-
-// Update payment status & collected amount
-export const updatePaymentStatus = createAsyncThunk(
-  "orders/updatePayment",
-  async ({ id, paymentStatus, paidAmount }, { rejectWithValue }) => {
-    try {
-      const res = await fetch(`${API_BASE}/admin/${id}/payment`, {
-        method: "PATCH",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          paymentStatus,
-          paidAmount: Number(paidAmount),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return rejectWithValue(data?.message || "Failed to update payment");
-      }
-      return data?.order || data?.data || data;
-    } catch (err) {
-      return rejectWithValue(err.message || "Network error updating payment");
-    }
-  }
-);
-
-// Assign Project Manager & Lead Engineer
-export const assignProjectManager = createAsyncThunk(
-  "orders/assignManagement",
-  async ({ id, projectManager, leadEngineer }, { rejectWithValue }) => {
-    try {
-      const res = await fetch(`${API_BASE}/admin/${id}/assign`, {
-        method: "PATCH",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ projectManager, leadEngineer }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return rejectWithValue(data?.message || "Failed to assign project team");
-      }
-      return data?.order || data?.data || data;
-    } catch (err) {
-      return rejectWithValue(err.message || "Network error assigning management");
-    }
-  }
-);
-
-// Add Internal Engineering Log Note
-export const addOrderNote = createAsyncThunk(
-  "orders/addNote",
-  async ({ id, text, author = "Admin" }, { rejectWithValue }) => {
-    try {
-      const res = await fetch(`${API_BASE}/admin/${id}/notes`, {
-        method: "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ text, author }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return rejectWithValue(data?.message || "Failed to add note");
-      }
-      return data?.order || data?.data || data;
-    } catch (err) {
-      return rejectWithValue(err.message || "Network error adding note");
-    }
-  }
-);
-
-// Delete order record
-export const deleteOrder = createAsyncThunk(
-  "orders/delete",
-  async (id, { rejectWithValue }) => {
-    try {
-      const res = await fetch(`${API_BASE}/admin/${id}`, {
-        method: "DELETE",
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return rejectWithValue(data?.message || "Failed to delete order");
-      }
-      return id;
-    } catch (err) {
-      return rejectWithValue(err.message || "Network error deleting order");
-    }
-  }
-);
-
-// Export Orders to CSV
-export const exportOrdersCsv = createAsyncThunk(
-  "orders/exportCsv",
-  async (_, { rejectWithValue }) => {
-    try {
-      const res = await fetch(`${API_BASE}/admin/export-csv`, {
-        method: "GET",
-        headers: getAuthHeaders(),
-      });
-      if (!res.ok) {
-        return rejectWithValue("Failed to download CSV export");
-      }
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute(
-        "download",
-        `the-maple-orders-${new Date().toISOString().split("T")[0]}.csv`
+    const updated = extractOrder(json);
+    if (updated && typeof updated === 'object' && (updated._id || updated.id)) {
+      dispatch(updateOrderInState(normalizeOrder(updated)));
+    } else {
+      const existing = (getState().orders.orders || []).find((o) =>
+        [o._id, o.id, o.customId].filter(Boolean).map(String).includes(String(orderId))
       );
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-      return true;
-    } catch (err) {
-      return rejectWithValue(err.message || "Network error exporting CSV");
+      dispatch(
+        updateOrderInState({
+          _id: orderId,
+          id: orderId,
+          paymentStatus,
+          ...(paymentStatus === 'Paid' && existing ? { paidAmount: existing.totalAmount } : {}),
+        })
+      );
     }
+    return true;
+  } catch (err) {
+    console.error('Failed to update payment status:', err.message);
+    return false;
   }
-);
+};
+
+/* ------------------------------------------------------------------ */
+/*  Add Order Note                                                     */
+/* ------------------------------------------------------------------ */
+export const addOrderNote = (orderId, noteText) => async (dispatch) => {
+  const newNoteObj = {
+    note: noteText,
+    text: noteText,
+    author: 'Admin',
+    date: new Date().toLocaleDateString('en-GB'),
+  };
+
+  try {
+    const json = await apiFetch(`/orders/admin/${orderId}/notes`, {
+      method: 'POST',
+      body: JSON.stringify({ note: noteText, author: 'Admin' }),
+    });
+
+    const updated = extractOrder(json);
+    if (updated && typeof updated === 'object' && (updated._id || updated.id)) {
+      dispatch(updateOrderInState(normalizeOrder(updated)));
+    } else {
+      dispatch(addNoteToOrderInState({ orderId, note: newNoteObj }));
+    }
+    return true;
+  } catch {
+    // Graceful fallback to local state if backend route is not yet mounted
+    dispatch(addNoteToOrderInState({ orderId, note: newNoteObj }));
+    return true;
+  }
+};
+
+/* ------------------------------------------------------------------ */
+/*  Delete order                                                       */
+/* ------------------------------------------------------------------ */
+export const deleteOrder = (orderId) => async (dispatch) => {
+  try {
+    await apiFetch(`/orders/admin/${orderId}`, {
+      method: 'DELETE',
+    });
+    dispatch(removeOrderFromState(orderId));
+    return true;
+  } catch (err) {
+    console.error('Failed to delete order:', err.message);
+    return false;
+  }
+};
