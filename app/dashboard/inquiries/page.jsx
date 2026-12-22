@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useSelector, useDispatch } from 'react-redux';
 import {
@@ -65,9 +66,70 @@ export default function InquiriesPage() {
   const actionLoading = useSelector(selectInquiriesActionLoading);
   const viewMode = useSelector(selectInquiryViewMode);
 
-  // Row dropdown tracker
+  // ---- Floating Action Dropdown (Portal-based: zero clipping from overflow-x) ----
   const [openDropdownId, setOpenDropdownId] = useState(null);
-  const dropdownRef = useRef(null);
+  const [dropdownPos, setDropdownPos] = useState(null);
+  const menuRef = useRef(null);
+  const buttonRefs = useRef({});
+
+  const closeDropdown = useCallback(() => {
+    setOpenDropdownId(null);
+    setDropdownPos(null);
+  }, []);
+
+  const handleToggleDropdown = (id, e) => {
+    e.stopPropagation();
+    if (openDropdownId === id) {
+      closeDropdown();
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const MENU_W = 192; // w-48
+    const MENU_H = 176; // approximate dropdown height
+
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const flipUp = spaceBelow < MENU_H + 16 && rect.top > MENU_H + 16;
+
+    const top = flipUp
+      ? Math.max(8, rect.top - MENU_H - 8)
+      : rect.bottom + 8;
+
+    const left = Math.min(
+      Math.max(8, rect.right - MENU_W),
+      window.innerWidth - MENU_W - 8
+    );
+
+    setDropdownPos({ top, left });
+    setOpenDropdownId(id);
+  };
+
+  // Close dropdown on click outside
+  useEffect(() => {
+    if (!openDropdownId) return;
+
+    const handleClickOutside = (e) => {
+      const menu = menuRef.current;
+      const btn = buttonRefs.current[openDropdownId];
+      const insideMenu = menu && menu.contains(e.target);
+      const insideTrigger = btn && btn.contains(e.target);
+      if (!insideMenu && !insideTrigger) closeDropdown();
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [openDropdownId, closeDropdown]);
+
+  // Close dropdown on page or table scroll
+  useEffect(() => {
+    if (!openDropdownId) return;
+    window.addEventListener('scroll', closeDropdown, true);
+    window.addEventListener('resize', closeDropdown);
+    return () => {
+      window.removeEventListener('scroll', closeDropdown, true);
+      window.removeEventListener('resize', closeDropdown);
+    };
+  }, [openDropdownId, closeDropdown]);
 
   // Modals state
   const [manageModalData, setManageModalData] = useState(null);
@@ -96,17 +158,6 @@ export default function InquiriesPage() {
   useEffect(() => {
     dispatch(fetchInquiries());
   }, [dispatch]);
-
-  // Click outside listener for 3-dots dropdown
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setOpenDropdownId(null);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   const handleRefresh = () => {
     dispatch(fetchInquiries(filters));
@@ -165,7 +216,7 @@ export default function InquiriesPage() {
     setNewConsultant(inquiry.assignedConsultant || 'Unassigned');
     setNewConsultationDate(inquiry.consultationDate || '');
     setStatusNote('');
-    setOpenDropdownId(null);
+    closeDropdown();
   };
 
   const handleSaveManageModal = async () => {
@@ -523,7 +574,7 @@ export default function InquiriesPage() {
           </button>
         </div>
       ) : viewMode === 'table' ? (
-        <div className="bg-slate-900/90 rounded-xl border border-slate-800 shadow-sm pb-36">
+        <div className="bg-slate-900/90 rounded-xl border border-slate-800 shadow-sm">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -538,9 +589,8 @@ export default function InquiriesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-sm">
-                {filteredInquiries.map((inquiry, index) => {
+                {filteredInquiries.map((inquiry) => {
                   const id = inquiry.id || inquiry.customId || inquiry._id;
-                  const isBottomRow = index >= filteredInquiries.length - 2;
 
                   return (
                     <tr key={id} className="hover:bg-slate-800/40 transition-colors">
@@ -593,62 +643,71 @@ export default function InquiriesPage() {
                       {/* Status */}
                       <td className="py-3.5 px-4">{getStatusBadge(inquiry.status)}</td>
 
-                      {/* Actions: Anti-clipping 3-dots */}
-                      <td className="py-3.5 px-4 text-right relative">
-                        <div className="relative inline-block text-left" ref={dropdownRef}>
-                          <button
-                            onClick={() =>
-                              setOpenDropdownId(openDropdownId === id ? null : id)
-                            }
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                            title="Lead Actions"
+                      {/* Actions: Portal-based floating dropdown */}
+                      <td className="py-3.5 px-4 text-right">
+                        <button
+                          ref={(el) => {
+                            if (el) buttonRefs.current[id] = el;
+                            else delete buttonRefs.current[id];
+                          }}
+                          onClick={(e) => handleToggleDropdown(id, e)}
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            openDropdownId === id
+                              ? 'bg-slate-800 text-white'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                          }`}
+                          title="Lead Actions"
+                        >
+                          <MoreVertical className="w-4 h-4" />
+                        </button>
+
+                        {/* Render Dropdown outside the table via React Portal */}
+                        {openDropdownId === id && dropdownPos && typeof document !== 'undefined' && createPortal(
+                          <div
+                            ref={menuRef}
+                            style={{ top: dropdownPos.top, left: dropdownPos.left }}
+                            className="fixed z-[9999] w-48 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl py-1 text-left animate-in fade-in-50 zoom-in-95 duration-100"
                           >
-                            <MoreVertical className="w-4 h-4" />
-                          </button>
-
-                          {openDropdownId === id && (
-                            <div
-                              className={`absolute right-0 w-48 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl py-1 z-50 text-left transition-all ${
-                                isBottomRow
-                                  ? 'bottom-full mb-2 origin-bottom-right'
-                                  : 'top-full mt-2 origin-top-right'
-                              }`}
+                            <Link
+                              href={`/dashboard/inquiries/${id}`}
+                              onClick={closeDropdown}
+                              className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
                             >
-                              <Link
-                                href={`/dashboard/inquiries/${id}`}
-                                className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
-                              >
-                                <Eye className="w-3.5 h-3.5 text-blue-400" /> View Details
-                              </Link>
+                              <Eye className="w-3.5 h-3.5 text-blue-400" /> View Details
+                            </Link>
 
-                              <button
-                                onClick={() => handleOpenManageModal(inquiry)}
-                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
-                              >
-                                <RefreshCw className="w-3.5 h-3.5 text-emerald-400" /> Update Lead & Schedule
-                              </button>
+                            <button
+                              onClick={() => {
+                                closeDropdown();
+                                handleOpenManageModal(inquiry);
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5 text-emerald-400" /> Update Lead & Schedule
+                            </button>
 
-                              <a
-                                href={`tel:${inquiry.phone}`}
-                                className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
-                              >
-                                <Phone className="w-3.5 h-3.5 text-cyan-400" /> Call Client
-                              </a>
+                            <a
+                              href={`tel:${inquiry.phone}`}
+                              onClick={closeDropdown}
+                              className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <Phone className="w-3.5 h-3.5 text-cyan-400" /> Call Client
+                            </a>
 
-                              <div className="border-t border-slate-800 my-1"></div>
+                            <div className="border-t border-slate-800 my-1"></div>
 
-                              <button
-                                onClick={() => {
-                                  setDeleteTarget(inquiry);
-                                  setOpenDropdownId(null);
-                                }}
-                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 transition-colors"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" /> Delete Inquiry
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                            <button
+                              onClick={() => {
+                                closeDropdown();
+                                setDeleteTarget(inquiry);
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Delete Inquiry
+                            </button>
+                          </div>,
+                          document.body
+                        )}
                       </td>
                     </tr>
                   );
