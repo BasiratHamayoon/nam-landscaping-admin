@@ -12,7 +12,7 @@ import {
 // Deep extractor that handles any backend nesting shape
 const extractProducts = (raw) => {
   if (Array.isArray(raw)) return raw;
-  if (Array.isArray(raw?.data?.products)) return raw.data.products; // Matches your exact backend response
+  if (Array.isArray(raw?.data?.products)) return raw.data.products; // Matches exact backend response
   if (Array.isArray(raw?.products)) return raw.products;
   if (Array.isArray(raw?.data)) return raw.data;
   if (Array.isArray(raw?.items)) return raw.items;
@@ -144,3 +144,7 @@ export const deleteProductAction = (id) => async (dispatch) => {
     throw err;
   }
 };
+
+// 7. Explicit Alias Exports for Edit Product Pages
+export const fetchProductDetails = fetchAdminProductById;
+export const fetchProductById = fetchAdminProductById;
