@@ -126,4 +126,12 @@ export const {
   setProductsFailure,
 } = productSlice.actions;
 
+// ---------- Selectors (used across dashboard pages) ----------
+export const selectProducts = (state) => state.products?.products || [];
+export const selectProductStats = (state) => state.products?.stats || initialState.stats;
+export const selectSelectedProduct = (state) => state.products?.selectedProduct || null;
+export const selectProductPagination = (state) => state.products?.pagination || initialState.pagination;
+export const selectProductsLoading = (state) => Boolean(state.products?.loading);
+export const selectProductsError = (state) => state.products?.error || null;
+
 export default productSlice.reducer;
